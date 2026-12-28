@@ -35,6 +35,7 @@ jobs:
           flutter pub get
           dart format lib
           flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test --no-pub
           flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
