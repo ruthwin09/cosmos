@@ -1,0 +1,80 @@
+import {useState,useEffect} from 'react'
+import {createRoot} from 'react-dom/client'
+import {io} from 'socket.io-client'
+import {api,money,host,form} from './client'
+import './style.css'
+
+type User={phone:string,name:string,role:string}
+type Order={_id:string,status:string,cash:string,total:number,driverName?:string,address?:{name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
+function Desk(){
+ const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
+ const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
+ const [tab,select]=useState('Orders'),[page,go]=useState(0),[revision,bump]=useState(0)
+ const admin=user?.role==='admin'
+ async function run(fn:()=>Promise<void>){
+  if(busy)return
+  lock(true);fail('')
+  try{await fn();bump(v=>v+1)}catch(e){fail((e as Error).message)}finally{lock(false)}
+ }
+ useEffect(()=>{if(sessionStorage.token)api('me').then(setUser).catch(e=>fail(e.message))},[])
+ useEffect(()=>{
+  if(!user)return
+  let active=true,seq=0
+  const load=async()=>{
+   const id=++seq
+   try{
+    const rows=await api('orders?page='+page+(tab==='Cash'?'&cash=Collected':''))
+    if(active&&seq===id)setOrders(rows)
+   }catch(e){if(active)fail((e as Error).message)}
+  }
+  if(admin)api('drivers').then(d=>{if(active)setDrivers(d)}).catch(e=>fail(e.message))
+  void load()
+  const socket=io(host||location.origin,{auth:{token:sessionStorage.token}})
+  socket.on('orders',load).on('reconnect',load)
+  const timer=setInterval(load,45000)
+  return ()=>{active=false;socket.disconnect();clearInterval(timer)}
+ },[user,page,tab,admin,revision])
+ const brand=<strong className="brand">COSMOS</strong>
+ if(!user)return <main className="login"><section>{brand}<h1>Staff sign in</h1><p>Store & delivery team</p>
+ <form onSubmit={e=>{const b=form(e);void run(async()=>{const r=await api('auth/login',b)
+ if(r.user.role==='customer')throw Error('Use the COSMOS customer app')
+ sessionStorage.token=r.token;setUser(r.user)})}}>
+ <label>Mobile number<input required name="phone" inputMode="tel" pattern="[0-9]{10}"/></label>
+ <label>Password<input required type="password" name="password"/></label>
+ <button disabled={busy}>Open workspace →</button></form><p role="alert">{error}</p></section></main>
+ const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
+ return <><header>{brand}<span>{user.name} · {admin?'Store':'Delivery'}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
+ <main><nav>{(admin?['Orders','Cash','Drivers']:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ {error&&<p role="alert">{error}</p>}
+ <h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
+ {tab==='Drivers'?<section><form onSubmit={e=>{const b=form(e),f=e.currentTarget;void run(async()=>{await api('drivers',b);f.reset()})}}>
+ <input name="name" placeholder="Driver name" required/><input name="phone" placeholder="10-digit mobile" required pattern="[0-9]{10}"/><input type="password" name="password" autoComplete="new-password" placeholder="Password · 8+ characters" minLength={8} required/><button disabled={busy}>Add driver</button></form>
+ {drivers.map(d=><p key={d.phone}>{d.name} · {d.phone}</p>)}</section>:<>
+ <aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>
+ {!orders.length&&<section>No orders here yet.</section>}
+ <div className="grid">{orders.map(o=>{
+ const a=o.address,s=o.status,active=!['Delivered','Failed','Cancelled','Rejected'].includes(s)
+ const btn=(name:string)=><button disabled={busy} onClick={()=>update(o,name)}>{name}</button>
+ return <section key={o._id}><div className="row"><small>{o._id}</small><em>{s}</em></div>
+ <h2>{a?.name||'Completed delivery'} · {money(o.total)}</h2>
+ {a&&<><p>{a.street} · {a.pin}</p><p>{a.note}</p>{active&&<div className="row"><a href={'tel:'+a.phone}>Call {a.phone}</a>
+ {!admin&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(a.street+', '+a.pin+', India')}>Navigate ↗</a>}</div>}</>}
+ <hr/>{o.items.map((i,k)=><p key={k}>{i.qty} × {i.name} · {i.variant} <small>{i.sku}</small></p>)}<hr/>
+ <p>Cash · {o.cash} {o.driverName&&' / '+o.driverName}</p>
+ {admin?<><div className="row">
+ {s==='Placed'&&<>{btn('Accepted')}{btn('Rejected')}</>}
+ {s==='Accepted'&&btn('Packed')}
+ {['Packed','Assigned','Accepted'].includes(s)&&btn('Cancelled')}
+ {o.cash==='Collected'&&<button disabled={busy} onClick={()=>confirm('Received '+money(o.total)+' from driver?')&&update(o,'Settled')}>Confirm handover</button>}</div>
+ {['Packed','Assigned'].includes(s)&&<form onSubmit={e=>update(o,'Assigned',form(e))}><select name="driver" required defaultValue=""><option value="">Choose driver</option>{drivers.map(d=><option value={d.phone} key={d.phone}>{d.name}</option>)}</select><button disabled={busy}>{s==='Assigned'?'Reassign':'Assign'}</button></form>}</>:<>
+ {s==='Assigned'&&<button disabled={busy} onClick={()=>update(o,'On the way')}>Picked up · start delivery</button>}
+ {s==='On the way'&&btn('Arriving soon')}
+ {['On the way','Arriving soon'].includes(s)&&<form onSubmit={e=>update(o,'Delivered',{otp:form(e).otp,collected:true})}>
+ <label><input type="checkbox" required/> Collected {money(o.total)} in cash</label>
+ <input name="otp" inputMode="numeric" required pattern="[0-9]{6}" placeholder="Customer delivery code"/>
+ <button disabled={busy}>Verify & complete</button></form>}
+ {active&&<button className="light" onClick={()=>{const note=prompt('Confirm products returned to store. Reason?');if(note)void update(o,'Failed',{note})}}>Report failed delivery</button>}</>}
+ </section>})}</div>
+ <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button><button disabled={orders.length<50} onClick={()=>go(page+1)}>Next</button></nav></>}</main></>
+}
+createRoot(document.getElementById('root')!).render(<Desk/>)
