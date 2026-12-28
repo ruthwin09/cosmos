@@ -2,6 +2,13 @@ import {useEffect,useState} from 'react'
 import {api,form,money} from './client'
 type Lot={id:string,expiry:string,qty:number,held:number}
 type Item={_id:string,name:string,brand:string,variant:string,category:string,price:number,stock:number,active:boolean,barcode?:string,lots:Lot[],image:string}
+const shots=import.meta.glob('../../mobile/assets/*.jpg',{import:'default',eager:true}) as Record<string,string>
+const files:Record<string,string>={'Velvet Lip Colour':'lip','Dew Serum':'serum','Satin Blush':'blush','Soft Kohl':'kohl','Petal Mist':'mist','Milk Cleanser':'cleanser','Gloss Lacquer':'lacquer','Silk Shampoo':'shampoo'}
+function Thumbnail({item}:{item:Item}){
+ const url=item.image||(item.brand==='COSMOS'&&shots['../../mobile/assets/'+files[item.name]+'.jpg'])
+ const [failed,setFailed]=useState('')
+ return url&&url!==failed?<img className="thumb" loading="lazy" src={url} alt={item.name} onError={()=>setFailed(url)}/>:<span className="thumb">{item.name.slice(0,1)}</span>
+}
 const columns=['sku','name','brand','variant','category','rupees','barcode','batch','stock','expiry','image']
 function row(b:Record<string,string>){
  if(!b.sku||!b.name||!b.brand||!b.variant||!b.category||!(+b.rupees>0)||!b.batch||!/^\d+$/.test(b.stock)||!/^\d{4}-\d\d-\d\d$/.test(b.expiry))throw Error('Check SKU, product, price, batch, stock and YYYY-MM-DD expiry')
@@ -87,8 +94,8 @@ export function Stock(){
  <input placeholder="Scan barcode or search name, brand, shade, SKU" value={query} onChange={e=>{search(e.target.value);go(0)}}/></section>
  <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>{page+1}<button disabled={rows.length<32} onClick={()=>go(page+1)}>Next</button></nav>
  <div className="grid">{rows.map(p=><section key={p._id}>
- <small>{p.brand} / {p._id} · {p.barcode}</small><h2>{p.name} · {p.variant}</h2>
- <b>{money(p.price)} · {p.stock<=5?'Low stock · ':''}{p.stock} available</b>
+ <div className="product"><Thumbnail item={p}/><div><small>{p.brand} / {p._id} {p.barcode&&'· '+p.barcode}</small><h2>{p.name}</h2><span>{p.variant} · {p.category}</span></div></div>
+ <div className="row"><b>{money(p.price)}</b><em className={p.stock<=5?'low':''}>{!p.active?'Hidden':p.stock===0?'Sold out':(p.stock<=5?'Low · ':'')+p.stock+' available'}</em></div>
  {p.lots.map(l=><p key={l.id}>{l.id} · {l.qty} units · {l.held} held · {Math.ceil((Date.parse(l.expiry)-Date.now())/86400000)<=30?'⚠ ':''}{l.expiry} <button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||'',batch:l.id,stock:String(l.qty),expiry:l.expiry,image:p.image});window.scrollTo(0,0)}}>Edit</button></p>)}
  <div className="row"><button disabled={busy||!p.active||!p.stock} onClick={()=>{const qty=Number(prompt('Quantity sold at counter','1'));if(qty)void run(async()=>{const r=await api('offline',{sku:p._id,qty});return 'Stock reduced · '+money(r.amount)})}}>Counter sale</button>
  <button className="light" disabled={busy} onClick={()=>run(async()=>{await api('stock',{rows:[{...p,sku:p._id,active:!p.active,stock:undefined}]});return 'Availability updated'})}>{p.active?'Hide':'Publish'}</button></div></section>)}</div></>
