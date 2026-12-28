@@ -1,5 +1,7 @@
 # COSMOS
 
+[Staff access, image matching, Firebase and release setup](docs/RELEASE.md)
+
 Single-store cosmetics ordering for Android and iOS, with a shared web desk for shop staff and drivers. Orders are cash on delivery. Drivers open external Google Maps with the destination address. Customers see a text timeline and a delivery code.
 
 ## Windows demo
@@ -27,6 +29,7 @@ Open [the staff desk](http://127.0.0.1:5000) in two separate tabs. Sign in as ad
 | Role | Demo phone | Where |
 |---|---|---|
 | Admin | 9000000001 | Browser |
+| Shop owner | 9000000004 | Browser |
 | Driver | 9000000002 | Browser |
 | Customer | 9000000003 | Flutter app |
 
@@ -64,7 +67,7 @@ Format SKU and barcode columns as text. Image is an optional HTTPS URL. Stock is
 
 Use render.yaml for a single Node service serving the API and built web dashboard. Set MONGODB_URI to a dedicated MongoDB Atlas database supporting transactions. Allow Render outbound addresses on Atlas. Set ADMIN_PHONE to ten digits, ADMIN_PASSWORD to a unique strong password and CLIENT_URL to the HTTPS origin of the desk. Configure secrets in Render, never in source. The first run provisions the administrator if the phone is unused. Changing the environment password does not rotate an existing account password.
 
-Check /health, sign in, configure PIN codes, store phone, rupee fees, order minimum and estimate. Add drivers, import products, then enable orders. A new production database starts closed. Build against the final API origin with no trailing slash.
+Check /health, sign in, configure PIN codes, store phone, rupee fees, order minimum and estimate. Authorise staff Google accounts, import products, then enable orders. A new production database starts closed. Build against the final API origin with no trailing slash.
 
 ```sh
 cd mobile
@@ -77,4 +80,4 @@ flutter run --dart-define=API_URL=https://your-service.onrender.com
 
 The local Node suite uses the in-memory adapter and includes a synthetic 10,000-SKU case. Run npm test at the root and npm run build in web after installing dependencies. GitHub Actions is configured to repeat these steps and build an emulator debug APK. Check the Actions result before using any build.
 
-This is a development version. Test Atlas concurrency, slow networks, Render cold starts, spreadsheet imports, real devices, accessibility and release signing before accepting live orders. The web desk uses Socket.IO with polling fallback. The Flutter orders view polls every 12 seconds while open. Customer sessions and bags are in memory. The current login uses phone and password without SMS verification. No Firebase push notifications, POS sync, automated reservation expiry or production password recovery are configured. Review privacy, tax receipts and staff account lifecycle before launch. Full-text search and variant grouping across pages need testing with the store's real catalogue.
+This is a development version. Test Atlas concurrency, slow networks, Render cold starts, spreadsheet imports, real devices, accessibility and release signing before accepting live orders. The web desk uses Socket.IO with polling fallback. The Flutter orders view polls every 12 seconds while open. Customer sessions and bags are in memory. The current login uses phone and password without SMS verification. Firebase push requires separate configuration. No POS sync, automated reservation expiry or production password recovery are configured. Review privacy, tax receipts and staff account lifecycle before launch. Full-text search and variant grouping across pages need testing with the store's real catalogue.
