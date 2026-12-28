@@ -13,6 +13,7 @@ function Desk(){
  const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
  const [tab,select]=useState('Orders'),[page,go]=useState(0),[revision,bump]=useState(0)
+ const [incoming,alertOrder]=useState('')
  const admin=user?.role==='admin'||user?.role==='owner'
  async function run(fn:()=>Promise<void>){
   if(busy)return
@@ -33,6 +34,12 @@ function Desk(){
   if(admin)api('drivers').then(d=>{if(active)setDrivers(d)}).catch(e=>fail(e.message))
   void load()
   const socket=io(host||location.origin,{auth:{token:sessionStorage.token}})
+  socket.on('incoming',(id:string)=>{
+   alertOrder(id)
+   if('Notification' in window&&Notification.permission==='granted'){
+    try{new Notification('COSMOS · New order',{body:id,tag:id})}catch{}
+   }
+  })
   socket.on('orders',load).on('reconnect',load)
   const timer=setInterval(load,45000)
   return ()=>{active=false;socket.disconnect();clearInterval(timer)}
@@ -51,6 +58,8 @@ function Desk(){
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
  return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
  <main><nav>{(admin?['Orders','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ {admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
+ {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}
  {error&&<p role="alert">{error}</p>}
  <div className="eyebrow">{admin?"Store management":"Delivery partner"}</div><h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
  {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Access'?<Access/>:<>

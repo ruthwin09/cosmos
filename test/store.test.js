@@ -1,3 +1,4 @@
+import {notify} from '../notify.js'
 import {authorize} from '../staff.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -37,9 +38,14 @@ test('COD from shelf to cash desk',async t=>{
  assert.equal((await call('products?barcode='+photo.barcode))[0].image,photo.image)
  await call('stock',buyer,null,403)
  const [p]=await call('products')
+ const token='device-registration-token-for-test'
+ await call('devices',buyer,{token})
  const basket={items:[{sku:p._id,price:p.price,qty:2}],key:'order-a',fee:2500,address:{name:'Anu',phone:'9000000003',street:'Market Road',pin:'577002'}}
  const [a,b]=await Promise.all([1,2].map(()=>call('orders',buyer,basket)))
  assert.equal(a._id,b._id)
+ const sent=[]
+ await notify(tx,a,async(device,status)=>sent.push([device,status]))
+ assert.deepEqual(sent,[[token,'Placed']])
  assert.equal(a.total,2500+p.price*2)
  const stock=async()=> (await call('products'))[0].stock
  assert.equal(await stock(),18)

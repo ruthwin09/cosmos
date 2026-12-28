@@ -34,7 +34,7 @@ export function memory(){
 export async function atlas(uri){
  await mongoose.connect(uri,{maxPoolSize:10,serverSelectionTimeoutMS:8000})
  const db=mongoose.connection.db
- for(const [name,keys] of [['orders',{owner:1,_id:1}],['orders',{driver:1,_id:1}],['orders',{cash:1,_id:1}],['items',{active:1,_id:1}],['items',{category:1,_id:1}],['items',{barcode:1}],['users',{role:1}]]){
+ for(const [name,keys] of [['devices',{owner:1}],['orders',{owner:1,_id:1}],['orders',{driver:1,_id:1}],['orders',{cash:1,_id:1}],['items',{active:1,_id:1}],['items',{category:1,_id:1}],['items',{barcode:1}],['users',{role:1}]]){
   await db.collection(name).createIndex(keys,keys.barcode?{unique:true,sparse:true}:{})
  }
  return fn=>mongoose.connection.transaction(session=>fn({

@@ -1,3 +1,4 @@
+import {notificationRoutes,notify} from './notify.js'
 import {suggest,importPhotos,remember,localPhoto} from './images.js'
 import {staffRoutes} from './staff.js'
 import express from 'express'
@@ -36,6 +37,7 @@ export function api(tx){
   }catch(e){next(e)}
  })
  staffRoutes(route,tx,io)
+ notificationRoutes(route,tx)
  route('get','/health',null,()=>tx(async db=>({ready:!!await settings(db)})))
  route('post','/api/auth/signup',null,b=>register(tx,b))
  route('post','/api/auth/login',null,async b=>{const result=await login(tx,b);check(!result.user.email,'Use Google',403);return result})
@@ -88,6 +90,8 @@ export function api(tx){
  }))
  function changed(o,u){
   check(!o.incorrect,'Incorrect delivery code')
+  notify(tx,o).catch(()=>console.error('Order notification failed'))
+  if(o.status==='Placed')io.to('staff').emit('incoming',o._id)
   io.to('staff').to(o.owner).to(o.driver||'staff').emit('orders')
   return visible(o,u)
  }
