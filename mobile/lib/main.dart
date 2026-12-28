@@ -70,13 +70,14 @@ void main() => runApp(
 );
 
 class Shop extends StatefulWidget {
-  const Shop({super.key});
+  const Shop({super.key, this.source});
+  final StoreApi? source;
   @override
   State<Shop> createState() => _Shop();
 }
 
 class _Shop extends State<Shop> {
-  final api = StoreApi();
+  late final api = widget.source ?? StoreApi();
   final search = TextEditingController(),
       phone = TextEditingController(),
       password = TextEditingController(),
