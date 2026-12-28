@@ -25,6 +25,7 @@ export function api(tx){
  })
  app.set('trust proxy',1)
  app.use(helmet({crossOriginOpenerPolicy:{policy:'same-origin-allow-popups'},contentSecurityPolicy:{directives:{scriptSrc:["'self'",'https://accounts.google.com'],frameSrc:["'self'",'https://accounts.google.com'],connectSrc:["'self'",'https://accounts.google.com'],imgSrc:["'self'",'data:','https:']}}}),cors({origin}),express.json({limit:'1mb'}))
+ app.use('/api/photos/match',rateLimit({windowMs:60000,limit:40}))
  app.use('/api',rateLimit({windowMs:60000,limit:240}))
  app.use('/api/auth',rateLimit({windowMs:60000,limit:15}))
  app.use(express.static('web/dist'))
@@ -32,7 +33,7 @@ export function api(tx){
   try{
    const token=req.headers.authorization?.replace(/^Bearer /,'')
    const u=roles?await session(tx,token):null
-   if(roles&&roles!=='*')check(roles===u.role||(roles==='admin'&&u.role==='owner'&&path!=='/api/access'),'Forbidden',403)
+   if(roles&&roles!=='*')check(roles===u.role||(roles==='store'&&['owner','admin'].includes(u.role)),'Forbidden',403)
    res.set('Cache-Control','no-store').json(await fn(req.body||{},u,req.query,req.params.id,token))
   }catch(e){next(e)}
  })
@@ -40,7 +41,7 @@ export function api(tx){
  notificationRoutes(route,tx)
  route('get','/health',null,()=>tx(async db=>({ready:!!await settings(db)})))
  route('post','/api/auth/signup',null,b=>register(tx,b))
- route('post','/api/auth/login',null,async b=>{const result=await login(tx,b);check(!result.user.email,'Use Google',403);return result})
+ route('post','/api/auth/login',null,b=>login(tx,b))
  route('post','/api/logout','*',async(b,u,q,id,t)=>{await logout(tx,t);return {ok:true}})
  route('get','/api/me','*',(_,u)=>u)
  route('put','/api/me','customer',(b,u)=>tx(async db=>{
@@ -51,16 +52,16 @@ export function api(tx){
   await db.put('users',row);return profile(row)
  }))
  route('get','/api/store',null,()=>tx(settings))
- route('put','/api/store','admin',b=>tx(async db=>{
+ route('put','/api/store','store',b=>tx(async db=>{
   check(Array.isArray(b.areas)&&b.areas.every(x=>typeof x==='string'&&/^\d{6}$/.test(x)),'Invalid PIN list')
   const row={_id:'store',open:b.open===true,areas:b.areas,fee:number(b.fee),minimum:number(b.minimum),minutes:number(b.minutes,1,1440),phone:clean(b.phone,15)}
   await db.put('settings',row);return row
  }))
  route('get','/api/products',null,(_,u,q)=>tx(db=>catalogue(db,q,false)))
- route('get','/api/stock','admin',(_,u,q)=>tx(db=>catalogue(db,q,true)))
- route('post','/api/photos/match','admin',b=>suggest(tx,b))
- route('post','/api/photos/import','admin',b=>tx(db=>importPhotos(db,b.rows)))
- route('post','/api/stock','admin',(b,u)=>tx(async db=>{
+ route('get','/api/stock','store',(_,u,q)=>tx(db=>catalogue(db,q,true)))
+ route('post','/api/photos/match','store',b=>suggest(tx,b))
+ route('post','/api/photos/import','store',b=>tx(db=>importPhotos(db,b.rows)))
+ route('post','/api/stock','store',(b,u)=>tx(async db=>{
   check(Array.isArray(b.rows)&&b.rows.length>0&&b.rows.length<=200,'Send 1–200 rows')
   const saved=new Set()
   for(const row of b.rows){
@@ -75,14 +76,14 @@ export function api(tx){
   }
   return {count:saved.size}
  }))
- route('post','/api/offline','admin',(b,u)=>tx(async db=>{
+ route('post','/api/offline','store',(b,u)=>tx(async db=>{
   const row=await db.get('items',clean(b.sku))
   allocate(row,b.qty,true)
   await movement(db,row._id,-b.qty,u._id,'Offline sale')
   await db.put('items',row)
   return {amount:row.price*b.qty}
  }))
- route('get','/api/drivers','admin',()=>tx(async db=>(await db.list('users',{role:'driver',active:true},200)).map(profile)))
+ route('get','/api/drivers','store',()=>tx(async db=>(await db.list('users',{role:'driver',active:true},200)).map(profile)))
  route('get','/api/orders','*',(_,u,q)=>tx(async db=>{
   const filter=['admin','owner'].includes(u.role)?{}:u.role==='driver'?{driver:u._id}:{owner:u._id}
   if(q.cash)filter.cash=clean(q.cash)

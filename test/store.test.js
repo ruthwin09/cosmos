@@ -28,6 +28,10 @@ test('COD from shelf to cash desk',async t=>{
  const {token:owner}=await authorize(tx,claims)
  await assert.rejects(authorize(tx,{...claims,sub:'other'}))
  await call('access',owner,grant,403)
+ await call('access',driver,null,403)
+ await call('access',owner,null,403)
+ await call('drivers',owner)
+ await call('stock',driver,null,403)
  await call('stock',owner)
  const photo={brand:'Test',name:'Blush',category:'Face',variant:'Rose',barcode:'8901234567890',image:'https://example.org/rose.jpg'}
  await call('photos/import',owner,{rows:[photo]})
@@ -50,12 +54,20 @@ test('COD from shelf to cash desk',async t=>{
  const stock=async()=> (await call('products'))[0].stock
  assert.equal(await stock(),18)
  await call('offline',admin,{sku:p._id,qty:19},409)
+ const driverGrant={...grant,email:'rider@example.org',role:'driver',phone:'9222222222'}
+ await call('access',admin,driverGrant)
+ const {token:rider}=await authorize(tx,{...claims,email:driverGrant.email,sub:'driver-subject'})
  const path='orders/'+a._id
  const step=(status,role,extra={},code=200)=>call(path,role,{status,...extra},code)
  await step('Delivered',admin,{},409)
  await step('Accepted',owner)
  await step('Packed',owner)
+ await step('Assigned',owner,{driver:'google:'+driverGrant.email})
+ await step('On the way',driver,{},403)
+ assert.equal((await call('orders',rider)).length,1)
+ assert.equal((await call('orders',buyer))[0].driver,undefined)
  await step('Assigned',owner,{driver:'9000000002'})
+ assert.equal((await call('orders',rider)).length,0)
  await call('access',admin,{email:grant.email,revoke:true})
  await call('orders',owner,null,401)
  await call('access',admin,grant)

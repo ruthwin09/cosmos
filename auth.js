@@ -18,6 +18,7 @@ export async function register(tx,b,role='customer'){
 }
 export async function login(tx,b){
  const user=await tx(db=>db.get('users',clean(b.phone,10)))
+ check(!user?.managed&&!(process.env.NODE_ENV==='production'&&['owner','driver'].includes(user?.role)),'Use an authorised Google account',403)
  const hash=await derive(clean(b.password,100),user?.salt||random(),64)
  check(user?.active&&timingSafeEqual(hash,Buffer.from(user.hash,'hex')),'Incorrect sign-in details',401)
  return issue(tx,user)
@@ -33,7 +34,7 @@ export async function session(tx,token){
   const s=await db.get('sessions',digest(token))
   check(s?.until>Date.now(),'Please sign in again',401)
   const user=await db.get('users',s.user)
-  check(user?.active&&(s.version||0)===(user.version||0),'Account inactive',401)
+  check(!(process.env.NODE_ENV==='production'&&['owner','driver'].includes(user?.role)&&!user.managed)&&user?.active&&(s.version||0)===(user.version||0),'Account inactive',401)
   return profile(user)
  })
 }

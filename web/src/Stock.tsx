@@ -58,7 +58,7 @@ function ImageFields({item}:{item:Record<string,string>}){
   },450)
   return ()=>{current=false;clearTimeout(timer)}
  },[draft])
- return <><div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} value={draft[c]||''} onChange={e=>set({...draft,[c]:e.target.value})} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
+ return <><div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} value={draft[c]||''} onChange={e=>{show(null);set({...draft,[c]:e.target.value})}} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
  {hint&&<p role="status">{hint}</p>}
  {(draft.image||match)&&<div className="product"><img className="thumb" referrerPolicy="no-referrer" src={draft.image||match?.image} alt="Check product"/>
  {match&&!draft.image&&<div><p>{match.label} · {match.source}</p><button type="button" onClick={()=>set({...draft,image:match.image})}>Use approved image</button></div>}</div>}</>

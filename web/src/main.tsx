@@ -20,7 +20,7 @@ function Desk(){
   lock(true);fail('')
   try{await fn();bump(v=>v+1)}catch(e){fail((e as Error).message)}finally{lock(false)}
  }
- useEffect(()=>{if(sessionStorage.token)api('me').then(setUser).catch(e=>fail(e.message))},[])
+ useEffect(()=>{if(sessionStorage.token)api('me').then(u=>{if(u.role==='customer'){sessionStorage.removeItem('token');return}setUser(u)}).catch(e=>fail(e.message))},[])
  useEffect(()=>{
   if(!user)return
   let active=true,seq=0
@@ -56,7 +56,7 @@ function Desk(){
  <label>Password<input required type="password" name="password" autoComplete="current-password" placeholder="Your password"/></label>
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
- return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
+ return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>
  <main><nav>{(admin?['Orders','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
  {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}

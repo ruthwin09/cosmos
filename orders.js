@@ -9,7 +9,7 @@ export function visible(o,user){
   out.history=o.history.map(({status,at})=>({status,at}))
   if(['Delivered','Failed','Cancelled'].includes(o.status))delete out.address
  }
- if(user.role==='customer')out.history=o.history.map(({status,at})=>({status,at}))
+ if(user.role==='customer'){delete out.driver;out.history=o.history.map(({status,at})=>({status,at}))}
  return out
 }
 export async function checkout(db,u,b){

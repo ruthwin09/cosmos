@@ -4,7 +4,7 @@ export const form=(e:React.FormEvent<HTMLFormElement>)=>{e.preventDefault();retu
 export async function api(path:string,body?:unknown,method=body?'POST':'GET'){
  const res=await fetch(host+'/api/'+path,{method,headers:{Authorization:'Bearer '+sessionStorage.token,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const data=await res.json()
- if(res.status===401&&sessionStorage.token){sessionStorage.clear();location.reload()}
+ if(res.status===401&&sessionStorage.token){sessionStorage.removeItem("token");location.reload()}
  if(!res.ok)throw Error(data.message||'Try again')
  return data
 }
