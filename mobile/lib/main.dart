@@ -1,3 +1,4 @@
+import 'push.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -78,6 +79,7 @@ class Shop extends StatefulWidget {
 
 class _Shop extends State<Shop> {
   late final api = widget.source ?? StoreApi();
+  final alerts = OrderAlerts();
   final search = TextEditingController(),
       phone = TextEditingController(),
       password = TextEditingController(),
@@ -108,6 +110,7 @@ class _Shop extends State<Shop> {
   @override
   void dispose() {
     debounce?.cancel();
+    alerts.stop();
     poll?.cancel();
     api.client.close(force: true);
     for (final c in [search, phone, password, name, street, pin, note]) {
@@ -673,6 +676,27 @@ class _Shop extends State<Shop> {
           throw Exception('Please use the staff dashboard.');
         api.token = r['token'];
         user = r['user'];
+        unawaited(
+          alerts.start(
+            (token) async {
+              await api.request('devices', {'token': token});
+            },
+            () {
+              if (!mounted) return;
+              unawaited(track());
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Your order has been updated.')),
+              );
+            },
+            () {
+              if (mounted)
+                setState(
+                  () => issue =
+                      'Push notifications unavailable. Check Orders for updates.',
+                );
+            },
+          ),
+        );
         password.clear();
         name.text = user['name'];
         if (user['addresses'].isNotEmpty) {
@@ -908,6 +932,7 @@ class _Shop extends State<Shop> {
         try {
           await api.request('logout', {});
         } finally {
+          alerts.stop();
           api.token = null;
           user = {};
           orders = [];
