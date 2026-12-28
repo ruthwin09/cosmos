@@ -12,7 +12,7 @@ test('COD from shelf to cash desk',async t=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  t.after(()=>server.close())
  async function call(path,token,body,expected=200){
-  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body)})
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined})
   const data=await response.json()
   assert.equal(response.status,expected,path+JSON.stringify(data))
   return data
@@ -73,3 +73,4 @@ test('skip expired stock and reserve earliest valid batch',()=>{
  const p={active:true,lots:['2000','2098','2099'].map(id=>({id,expiry:id+'-01-01',qty:3,held:0}))}
  assert.deepEqual(allocate(p,4),[{id:'2098',n:3},{id:'2099',n:1}])
 })
+
