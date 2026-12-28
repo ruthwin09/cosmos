@@ -37,11 +37,16 @@ test('COD from shelf to cash desk',async t=>{
  assert.equal((await call('orders',driver))[0].otp,undefined)
  const {otp}= (await call('orders',buyer))[0]
  assert.match(otp,/^\d{6}$/)
+ await step('Arriving soon',driver)
+ assert.equal((await call('orders',buyer))[0].otp,otp)
  await step('Delivered',driver,{otp:'invalid',collected:true},400)
  await step('Delivered',driver,{otp},400)
  await step('Delivered',driver,{otp,collected:true})
  await step('Delivered',driver,{otp,collected:true},409)
  assert.equal(await stock(),18)
+ const [completed]=await call('orders',driver)
+ assert.equal(completed.address,undefined)
+ assert.equal(completed.owner,undefined)
  assert.equal((await step('Settled',admin)).cash,'Settled')
  await step('Settled',admin,{},409)
  for(const status of ['Cancelled','Rejected','Failed']){

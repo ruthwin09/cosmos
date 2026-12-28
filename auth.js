@@ -7,8 +7,8 @@ const digest=s=>createHash('sha256').update(s).digest('hex')
 export const profile=({_id,phone,name,role,active,addresses=[],saved=[]})=>({_id,phone,name,role,active,addresses,saved})
 export async function register(tx,b,role='customer'){
  const phone=clean(b.phone,10),name=clean(b.name,60),salt=random()
- check(/^\d{10}$/.test(phone)&&typeof b.password==='string'&&b.password.length>=8&&b.password.length<=100,'Use 10 digits and an 8–100 character password')
- const hash=(await derive(b.password,salt,64)).toString('hex')
+ check(/^\d{10}$/.test(phone)&&typeof b.password==='string'&&b.password.trim().length>=8&&b.password.length<=100,'Use 10 digits and an 8–100 character password')
+ const hash=(await derive(clean(b.password,100),salt,64)).toString('hex')
  return tx(async db=>{
   check(!await db.get('users',phone),'Phone already registered',409)
   const user={_id:phone,name,phone,salt,hash,role,active:true}

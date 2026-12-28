@@ -4,7 +4,12 @@ export const settings=async db=>(await db.get('settings','store'))||{_id:'store'
 export function visible(o,user){
  const {otp,tries,expiry,key,...out}=o
  if(user.role==='customer'&&user._id===o.owner&&['On the way','Arriving soon'].includes(o.status)&&Date.now()<expiry)out.otp=otp
- if(user.role==='driver'&&['Delivered','Failed','Cancelled'].includes(o.status))delete out.address
+ if(user.role==='driver'){
+  delete out.owner
+  out.history=o.history.map(({status,at})=>({status,at}))
+  if(['Delivered','Failed','Cancelled'].includes(o.status))delete out.address
+ }
+ if(user.role==='customer')out.history=o.history.map(({status,at})=>({status,at}))
  return out
 }
 export async function checkout(db,u,b){
@@ -56,7 +61,7 @@ export async function transition(db,u,id,b){
    o.driverName=driver.name
    o.driverPhone=driver.phone
   }
-  if(next==='On the way'||next==='Arriving soon'){
+  if(next==='On the way'){
    o.otp=String(randomInt(100000,1000000))
    o.expiry=Date.now()+4*3600000
    o.tries=0
