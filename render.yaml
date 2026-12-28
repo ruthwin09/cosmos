@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: cosmos-store
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm --prefix web install --include=dev && npm --prefix web run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CLIENT_URL
+        sync: false
