@@ -1,3 +1,4 @@
+import {Stock,Settings} from './Stock'
 import {useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {io} from 'socket.io-client'
@@ -44,10 +45,10 @@ function Desk(){
  <button disabled={busy}>Open workspace →</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
  return <><header>{brand}<span>{user.name} · {admin?'Store':'Delivery'}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
- <main><nav>{(admin?['Orders','Cash','Drivers']:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ <main><nav>{(admin?['Orders','Cash','Drivers','Inventory','Settings']:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {error&&<p role="alert">{error}</p>}
  <h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
- {tab==='Drivers'?<section><form onSubmit={e=>{const b=form(e),f=e.currentTarget;void run(async()=>{await api('drivers',b);f.reset()})}}>
+ {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Drivers'?<section><form onSubmit={e=>{const b=form(e),f=e.currentTarget;void run(async()=>{await api('drivers',b);f.reset()})}}>
  <input name="name" placeholder="Driver name" required/><input name="phone" placeholder="10-digit mobile" required pattern="[0-9]{10}"/><input type="password" name="password" autoComplete="new-password" placeholder="Password · 8+ characters" minLength={8} required/><button disabled={busy}>Add driver</button></form>
  {drivers.map(d=><p key={d.phone}>{d.name} · {d.phone}</p>)}</section>:<>
  <aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>

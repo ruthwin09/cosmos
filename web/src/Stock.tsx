@@ -1,0 +1,87 @@
+import {useEffect,useState} from 'react'
+import {api,form,money} from './client'
+type Lot={id:string,expiry:string,qty:number,held:number}
+type Item={_id:string,name:string,brand:string,variant:string,category:string,price:number,stock:number,active:boolean,barcode?:string,lots:Lot[],image:string}
+const columns=['sku','name','brand','variant','category','rupees','barcode','batch','stock','expiry','image']
+function row(b:Record<string,string>){
+ if(!b.sku||!b.name||!b.brand||!b.variant||!b.category||!(+b.rupees>0)||!b.batch||!/^\d+$/.test(b.stock)||!/^\d{4}-\d\d-\d\d$/.test(b.expiry))throw Error('Check SKU, product, price, batch, stock and YYYY-MM-DD expiry')
+ return {...b,price:Math.round(+b.rupees*100),stock:Number(b.stock)}
+}
+async function preview(file:File){
+ if(file.size>8000000)throw Error('Use files under 8 MB')
+ let table:string[][]=[]
+ if(file.name.toLowerCase().endsWith('.xlsx')){
+  const {Workbook}=await import('exceljs')
+  const book=new Workbook()
+  await book.xlsx.load(await file.arrayBuffer())
+  book.worksheets[0].eachRow(r=>table.push(columns.map((_,i)=>{
+   const cell=r.getCell(i+1)
+   return cell.value instanceof Date?cell.value.toISOString().slice(0,10):cell.text.trim()
+  })))
+ }else{
+  const {default:csv}=await import('papaparse')
+  const parsed=csv.parse<string[]>(await file.text(),{skipEmptyLines:'greedy',delimiter:','})
+  if(parsed.errors.length)throw Error(parsed.errors[0].message)
+  table=parsed.data
+ }
+ const [header,...lines]=table
+ if(header?.join(',')!==columns.join(','))throw Error('Use the exact template header')
+ const seen=new Set()
+ return lines.map((values,i)=>{
+  const key=values[0]?.toUpperCase().trim()
+  if(values.length!==columns.length||seen.has(key))throw Error('Duplicate SKU or incorrect column count on row '+(i+2))
+  seen.add(key)
+  try{return row(Object.fromEntries(columns.map((c,j)=>[c,values[j].trim()])))}
+  catch(e){throw Error('Row '+(i+2)+': '+(e as Error).message)}
+ })
+}
+export function Stock(){
+ const [rows,setRows]=useState<Item[]>([]),[query,search]=useState(''),[page,go]=useState(0)
+ const [message,say]=useState(''),[busy,lock]=useState(false),[version,reload]=useState(0)
+ const [editing,edit]=useState<Record<string,string>|null>(null)
+ useEffect(()=>{
+  let active=true
+  const timer=setTimeout(()=>api('stock?page='+page+'&q='+encodeURIComponent(query.trim())).then(r=>{if(active)setRows(r)}).catch(e=>say(e.message)),250)
+  return ()=>{active=false;clearTimeout(timer)}
+ },[query,page,version])
+ async function run(fn:()=>Promise<string>){
+  lock(true);say('')
+  try{say(await fn())}catch(e){say((e as Error).message)}finally{lock(false);reload(v=>v+1)}
+ }
+ return <><section><div className="row"><button onClick={()=>edit({})}>+ New SKU</button>
+ <a download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
+ <label>Import CSV / Excel<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{
+  const file=e.target.files?.[0];e.target.value=''
+  if(file)void run(async()=>{
+   const list=await preview(file)
+   if(!list.length||!confirm('Replace batch counts for '+list.length+' SKUs? First row: '+JSON.stringify(list[0])))return 'Cancelled'
+   for(let i=0;i<list.length;i+=100){
+    say('Imported '+i+' of '+list.length)
+    try{await api('stock',{rows:list.slice(i,i+100)})}catch(e){throw Error(i+' rows confirmed. Check next batch. '+(e as Error).message)}
+   }
+   return list.length+' SKUs saved'
+  })
+ }}/></label></div>
+ {editing&&<form key={JSON.stringify(editing)} onSubmit={e=>{const data=form(e);void run(async()=>{await api('stock',{rows:[row(data)]});edit(null);return 'Saved'})}}>
+ <div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} defaultValue={editing[c]} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
+ <button disabled={busy}>Save product and batch</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
+ <p role="status">{message}</p>
+ <input placeholder="Scan barcode or search name, brand, shade, SKU" value={query} onChange={e=>{search(e.target.value);go(0)}}/></section>
+ <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>{page+1}<button disabled={rows.length<32} onClick={()=>go(page+1)}>Next</button></nav>
+ <div className="grid">{rows.map(p=><section key={p._id}>
+ <small>{p.brand} / {p._id} · {p.barcode}</small><h2>{p.name} · {p.variant}</h2>
+ <b>{money(p.price)} · {p.stock<=5?'Low stock · ':''}{p.stock} available</b>
+ {p.lots.map(l=><p key={l.id}>{l.id} · {l.qty} units · {l.held} held · {Math.ceil((Date.parse(l.expiry)-Date.now())/86400000)<=30?'⚠ ':''}{l.expiry} <button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||'',batch:l.id,stock:String(l.qty),expiry:l.expiry,image:p.image});window.scrollTo(0,0)}}>Edit</button></p>)}
+ <div className="row"><button disabled={busy||!p.active||!p.stock} onClick={()=>{const qty=Number(prompt('Quantity sold at counter','1'));if(qty)void run(async()=>{const r=await api('offline',{sku:p._id,qty});return 'Stock reduced · '+money(r.amount)})}}>Counter sale</button>
+ <button className="light" disabled={busy} onClick={()=>run(async()=>{await api('stock',{rows:[{...p,sku:p._id,active:!p.active,stock:undefined}]});return 'Availability updated'})}>{p.active?'Hide':'Publish'}</button></div></section>)}</div></>
+}
+export function Settings(){
+ const [data,set]=useState<Record<string,any>>(),[message,say]=useState('')
+ useEffect(()=>{api('store').then(set).catch(e=>say(e.message))},[])
+ return <section>{message}{data&&<form onSubmit={e=>{const b=form(e);api('store',{open:!!b.open,phone:b.phone,areas:b.areas.split(',').map(v=>v.trim()),minimum:Math.round(+b.minimum*100),fee:Math.round(+b.fee*100),minutes:Number(b.minutes)},'PUT').then(()=>say('Store updated')).catch(e=>say(e.message))}}>
+ <label><input type="checkbox" name="open" defaultChecked={data.open}/> Accept orders</label>
+ <label>Support phone<input name="phone" defaultValue={data.phone} required/></label>
+ <label>Delivery PIN codes, comma separated<input name="areas" defaultValue={data.areas.join(', ')} required/></label>
+ {['minimum','fee','minutes'].map(k=><label key={k}>{k} {k!=='minutes'?'(₹)':''}<input type="number" required min="0" step={k==='minutes'?1:0.01} name={k} defaultValue={k==='minutes'?data[k]:data[k]/100}/></label>)}
+ <button>Save settings</button></form>}</section>
+}
