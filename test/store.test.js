@@ -28,6 +28,13 @@ test('COD from shelf to cash desk',async t=>{
  await assert.rejects(authorize(tx,{...claims,sub:'other'}))
  await call('access',owner,grant,403)
  await call('stock',owner)
+ const photo={brand:'Test',name:'Blush',category:'Face',variant:'Rose',barcode:'8901234567890',image:'https://example.org/rose.jpg'}
+ await call('photos/import',owner,{rows:[photo]})
+ await call('photos/match',buyer,photo,403)
+ assert.equal((await call('photos/match',owner,{barcode:photo.barcode})).image,photo.image)
+ assert.equal(await call('photos/match',owner,{...photo,barcode:'',variant:'Coral'}),null)
+ await call('stock',owner,{rows:[{...photo,sku:'ZZZ',stock:2,batch:'A',expiry:'2035-12-01',price:100,image:''}]})
+ assert.equal((await call('products?barcode='+photo.barcode))[0].image,photo.image)
  await call('stock',buyer,null,403)
  const [p]=await call('products')
  const basket={items:[{sku:p._id,price:p.price,qty:2}],key:'order-a',fee:2500,address:{name:'Anu',phone:'9000000003',street:'Market Road',pin:'577002'}}
@@ -92,4 +99,5 @@ test('skip expired stock and reserve earliest valid batch',()=>{
  const p={active:true,lots:['2000','2098','2099'].map(id=>({id,expiry:id+'-01-01',qty:3,held:0}))}
  assert.deepEqual(allocate(p,4),[{id:'2098',n:3},{id:'2099',n:1}])
 })
+
 

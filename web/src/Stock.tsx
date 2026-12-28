@@ -42,6 +42,27 @@ async function preview(file:File){
   catch(e){throw Error('Row '+(i+2)+': '+(e as Error).message)}
  })
 }
+function ImageFields({item}:{item:Record<string,string>}){
+ const [draft,set]=useState(item),[match,show]=useState<{image:string,label:string,source:string}|null>(null)
+ const [hint,say]=useState('')
+ useEffect(()=>{
+  let current=true
+  show(null);say('')
+  if(draft.image||(!draft.barcode&&!(draft.brand&&draft.name&&draft.variant)))return
+  const timer=setTimeout(async()=>{
+   say('Looking for a matching image…')
+   try{
+    const result=await api('photos/match',{name:draft.name,variant:draft.variant,barcode:draft.barcode,brand:draft.brand})
+    if(current){show(result);say(result?'Check packaging, shade and size before using this image.':'No image found. Enter a supplier image URL.')}
+   }catch{if(current)say('Lookup unavailable. Enter an image URL.')}
+  },450)
+  return ()=>{current=false;clearTimeout(timer)}
+ },[draft])
+ return <><div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} value={draft[c]||''} onChange={e=>set({...draft,[c]:e.target.value})} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
+ {hint&&<p role="status">{hint}</p>}
+ {(draft.image||match)&&<div className="product"><img className="thumb" referrerPolicy="no-referrer" src={draft.image||match?.image} alt="Check product"/>
+ {match&&!draft.image&&<div><p>{match.label} · {match.source}</p><button type="button" onClick={()=>set({...draft,image:match.image})}>Use approved image</button></div>}</div>}</>
+}
 export function Stock(){
  const [exact,scan]=useState(false)
  const [rows,setRows]=useState<Item[]>([]),[query,search]=useState(''),[page,go]=useState(0)
@@ -58,6 +79,17 @@ export function Stock(){
  }
  return <><section><div className="row"><button onClick={()=>edit({})}>+ New SKU</button>
  <a download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
+ <label>Approved supplier photos (CSV)<input type="file" accept=".csv" disabled={busy} onChange={e=>{
+  const file=e.target.files?.[0];e.target.value=''
+  if(file)void run(async()=>{
+   const {default:csv}=await import('papaparse')
+   const parsed=csv.parse(await file.text(),{header:true,skipEmptyLines:true})
+   if(parsed.errors.length)throw Error(parsed.errors[0].message)
+   if(!confirm('Add '+parsed.data.length+' approved photos for automatic matching?'))return 'Cancelled'
+   for(let i=0;i<parsed.data.length;i+=100)await api('photos/import',{rows:parsed.data.slice(i,i+100)})
+   return 'Photos ready for matching'
+  })
+ }}/></label>
  <button disabled={busy} className="light" onClick={()=>run(async()=>{
   const {default:csv}=await import('papaparse')
   const records=[]
@@ -87,7 +119,7 @@ export function Stock(){
   })
  }}/></label></div>
  {editing&&<form key={JSON.stringify(editing)} onSubmit={e=>{const data=form(e);void run(async()=>{await api('stock',{rows:[row(data)]});edit(null);return 'Saved'})}}>
- <div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} defaultValue={editing[c]} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
+ <ImageFields item={editing}/>
  <button disabled={busy}>Save product and batch</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
  <p role="status">{message}</p>
  <label><input type="checkbox" checked={exact} onChange={e=>{scan(e.target.checked);go(0)}}/> Exact barcode lookup</label>

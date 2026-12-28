@@ -1,3 +1,4 @@
+import {suggest,importPhotos,remember,localPhoto} from './images.js'
 import {staffRoutes} from './staff.js'
 import express from 'express'
 import cors from 'cors'
@@ -55,11 +56,19 @@ export function api(tx){
  }))
  route('get','/api/products',null,(_,u,q)=>tx(db=>catalogue(db,q,false)))
  route('get','/api/stock','admin',(_,u,q)=>tx(db=>catalogue(db,q,true)))
+ route('post','/api/photos/match','admin',b=>suggest(tx,b))
+ route('post','/api/photos/import','admin',b=>tx(db=>importPhotos(db,b.rows)))
  route('post','/api/stock','admin',(b,u)=>tx(async db=>{
   check(Array.isArray(b.rows)&&b.rows.length>0&&b.rows.length<=200,'Send 1–200 rows')
   const saved=new Set()
   for(const row of b.rows){
+   if(!row.image&&row.sku){
+    const old=await db.get('items',clean(row.sku,48).toUpperCase())
+    const match=old?.image?null:await localPhoto(db,row)
+    if(match&&match.identity===[row.brand,row.name,row.variant].map(v=>String(v).trim().toLowerCase()).join('|'))row.image=match.image
+   }
    const sku=await saveItem(db,row,u._id)
+   if(row.image)await remember(db,row)
    check(!saved.has(sku),'Duplicate SKU '+sku);saved.add(sku)
   }
   return {count:saved.size}
