@@ -1,0 +1,75 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {api} from '../server.js'
+import {memory} from '../storage.js'
+import {seed} from '../demo.js'
+import {allocate,catalogue,saveItem} from '../catalog.js'
+
+test('COD from shelf to cash desk',async t=>{
+ const tx=memory()
+ await seed(tx)
+ const server=api(tx)
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ t.after(()=>server.close())
+ async function call(path,token,body,expected=200){
+  const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body)})
+  const data=await response.json()
+  assert.equal(response.status,expected,path+JSON.stringify(data))
+  return data
+ }
+ const [admin,driver,buyer]=await Promise.all([1,2,3].map(async n=>(await call('auth/login',null,{phone:'900000000'+n,password:'cosmos-demo'})).token))
+ await call('stock',buyer,null,403)
+ const [p]=await call('products')
+ const basket={items:[{sku:p._id,price:p.price,qty:2}],key:'order-a',fee:2500,address:{name:'Anu',phone:'9000000003',street:'Market Road',pin:'577002'}}
+ const [a,b]=await Promise.all([1,2].map(()=>call('orders',buyer,basket)))
+ assert.equal(a._id,b._id)
+ assert.equal(a.total,2500+p.price*2)
+ const stock=async()=> (await call('products'))[0].stock
+ assert.equal(await stock(),18)
+ await call('offline',admin,{sku:p._id,qty:19},409)
+ const path='orders/'+a._id
+ const step=(status,role,extra={},code=200)=>call(path,role,{status,...extra},code)
+ await step('Delivered',admin,{},409)
+ await step('Accepted',admin)
+ await step('Packed',admin)
+ await step('Assigned',admin,{driver:'9000000002'})
+ await step('On the way',driver)
+ assert.equal((await call('orders',driver))[0].otp,undefined)
+ const {otp}= (await call('orders',buyer))[0]
+ assert.match(otp,/^\d{6}$/)
+ await step('Delivered',driver,{otp:'invalid',collected:true},400)
+ await step('Delivered',driver,{otp},400)
+ await step('Delivered',driver,{otp,collected:true})
+ await step('Delivered',driver,{otp,collected:true},409)
+ assert.equal(await stock(),18)
+ assert.equal((await step('Settled',admin)).cash,'Settled')
+ await step('Settled',admin,{},409)
+ for(const status of ['Cancelled','Rejected','Failed']){
+  const o=await call('orders',buyer,{...basket,key:status})
+  const route='orders/'+o._id
+  if(status==='Failed'){
+   for(const s of ['Accepted','Packed','Assigned'])await call(route,admin,{status:s,driver:'9000000002'})
+  }
+  await call(route,status==='Cancelled'?buyer:status==='Failed'?driver:admin,{status})
+  assert.equal(await stock(),18)
+ }
+ await call('orders',buyer,{...basket,key:'partial',items:[...basket.items,{sku:'missing',qty:1}]},409)
+ assert.equal(await stock(),18)
+})
+test('10,000 SKUs with paged and exact barcode lookup',async()=>{
+ const tx=memory()
+ const start=performance.now()
+ await tx(async db=>{
+  for(let i=0;i<10000;i++)await saveItem(db,{name:'Rose '+i,brand:'COSMOS',category:'Lips',variant:'Berry',sku:'SKU'+i,price:19900},'bench')
+  await saveItem(db,{sku:'SKU9999',name:'Rose 9999',category:'Lips',variant:'Coral',brand:'COSMOS',barcode:'900',price:19900},'bench')
+ })
+ const loaded=performance.now()
+ assert.equal((await tx(db=>catalogue(db,{page:312}))).length,16)
+ assert.equal((await tx(db=>catalogue(db,{barcode:'900'})))[0]._id,'SKU9999')
+ assert.equal((await tx(db=>catalogue(db,{q:'rose 9999'}))).length,1)
+ console.log('Memory adapter ms, load then three reads',Math.round(loaded-start),Math.round(performance.now()-loaded))
+})
+test('skip expired stock and reserve earliest valid batch',()=>{
+ const p={active:true,lots:['2000','2098','2099'].map(id=>({id,expiry:id+'-01-01',qty:3,held:0}))}
+ assert.deepEqual(allocate(p,4),[{id:'2098',n:3},{id:'2099',n:1}])
+})
