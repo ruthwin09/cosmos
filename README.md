@@ -65,7 +65,7 @@ Format SKU and barcode columns as text. Image is an optional HTTPS URL. Stock is
 
 ## Render and Atlas
 
-Use render.yaml for a single Node service serving the API and built web dashboard. Set MONGODB_URI to a dedicated MongoDB Atlas database supporting transactions. Allow Render outbound addresses on Atlas. Set ADMIN_PHONE to ten digits, ADMIN_PASSWORD to a unique strong password and CLIENT_URL to the HTTPS origin of the desk. Configure secrets in Render, never in source. The first run provisions the administrator if the phone is unused. Changing the environment password does not rotate an existing account password.
+The [Render service](https://cosmos-store.onrender.com) serves the dashboard and API. Follow the [release guide](docs/RELEASE.md) for Google administrator access. Only accept orders after /health returns ready.
 
 Check /health, sign in, configure PIN codes, store phone, rupee fees, order minimum and estimate. Authorise staff Google accounts, import products, then enable orders. A new production database starts closed. Build against the final API origin with no trailing slash.
 

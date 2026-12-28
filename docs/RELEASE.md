@@ -3,9 +3,9 @@
 ## Connect the store
 
 1. Use a dedicated Atlas database with transactions. Restrict network access to your Render service. Set MONGODB_URI in Render only.
-2. Use render.yaml to create the service. Set CLIENT_URL to the HTTPS service origin, ADMIN_PHONE to your ten-digit number and ADMIN_PASSWORD to a unique password. Use a fresh database or confirm the admin account already belongs to you. The initial administrator is created only once.
-3. Create a Google OAuth web client in Google Cloud. Add the exact dashboard origin as an authorised JavaScript origin and set GOOGLE_CLIENT_ID in Render. For testing, allow the relevant Google accounts on the consent screen. Deploy and check /health.
-4. Sign in as administrator with your phone and password. In Access, grant a Google email the Owner or Delivery partner role and enter their contact number. Google verifies the email and COSMOS binds the first verified Google subject. Only the administrator manages access. Complete or reassign pending deliveries before revoking a driver. For an order already in transit, resolve it first. Do not share the admin login.
+2. The existing Render service uses https://cosmos-store.onrender.com. Set ADMIN_GOOGLE_EMAIL to the administrator Gmail or Google Workspace address and GOOGLE_CLIENT_ID to the matching web OAuth client ID. The first verified login pins the Google subject. No phone/password bootstrap is required in this mode. CLIENT_URL defaults to the Render service origin.
+3. Create a Google OAuth web client in Google Cloud. Add the exact dashboard origin as an authorised JavaScript origin and set GOOGLE_CLIENT_ID in Render. For testing, allow the relevant Google accounts on the consent screen. Deploy and check /health. The /live endpoint checks the process only. Until Atlas and sign-in are configured the website stays closed and /health returns 503.
+4. Sign in as administrator with the configured Google account. In Access, grant a Google email the Owner or Delivery partner role and enter their contact number. Google verifies the email and COSMOS binds the first verified Google subject. Only the administrator manages access. Complete or reassign pending deliveries before revoking a driver. For an order already in transit, resolve it first. Do not share the admin login.
 5. Have the owner sign in with Google, set PIN codes and load products. Keep ordering closed until the inventory is verified. The owner can enable browser alerts while the dashboard is open.
 
 ## Match photographs
