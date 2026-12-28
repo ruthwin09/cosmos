@@ -1,3 +1,4 @@
+import {authorize} from '../staff.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {api} from '../server.js'
@@ -18,6 +19,15 @@ test('COD from shelf to cash desk',async t=>{
   return data
  }
  const [admin,driver,buyer]=await Promise.all([1,2,3].map(async n=>(await call('auth/login',null,{phone:'900000000'+n,password:'cosmos-demo'})).token))
+ const grant={name:'Shop',email:'shop@example.org',phone:'9111111111',role:'owner'}
+ const claims={email:grant.email,email_verified:true,sub:'subject'}
+ await assert.rejects(authorize(tx,claims))
+ await call('access',admin,grant)
+ await assert.rejects(authorize(tx,{...claims,email_verified:false}))
+ const {token:owner}=await authorize(tx,claims)
+ await assert.rejects(authorize(tx,{...claims,sub:'other'}))
+ await call('access',owner,grant,403)
+ await call('stock',owner)
  await call('stock',buyer,null,403)
  const [p]=await call('products')
  const basket={items:[{sku:p._id,price:p.price,qty:2}],key:'order-a',fee:2500,address:{name:'Anu',phone:'9000000003',street:'Market Road',pin:'577002'}}
@@ -30,9 +40,13 @@ test('COD from shelf to cash desk',async t=>{
  const path='orders/'+a._id
  const step=(status,role,extra={},code=200)=>call(path,role,{status,...extra},code)
  await step('Delivered',admin,{},409)
- await step('Accepted',admin)
- await step('Packed',admin)
- await step('Assigned',admin,{driver:'9000000002'})
+ await step('Accepted',owner)
+ await step('Packed',owner)
+ await step('Assigned',owner,{driver:'9000000002'})
+ await call('access',admin,{email:grant.email,revoke:true})
+ await call('orders',owner,null,401)
+ await call('access',admin,grant)
+ await call('orders',owner,null,401)
  await step('On the way',driver)
  assert.equal((await call('orders',driver))[0].otp,undefined)
  const {otp}= (await call('orders',buyer))[0]

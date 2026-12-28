@@ -1,3 +1,4 @@
+import {Access,GoogleLogin} from './Access'
 import campaign from '../../mobile/assets/campaign.jpg'
 import {Stock,Settings} from './Stock'
 import {useState,useEffect} from 'react'
@@ -6,13 +7,13 @@ import {io} from 'socket.io-client'
 import {api,money,host,form} from './client'
 import './style.css'
 
-type User={phone:string,name:string,role:string}
+type User={_id:string,phone:string,name:string,role:string}
 type Order={_id:string,status:string,cash:string,total:number,driverName?:string,address?:{name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
 function Desk(){
  const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
  const [tab,select]=useState('Orders'),[page,go]=useState(0),[revision,bump]=useState(0)
- const admin=user?.role==='admin'
+ const admin=user?.role==='admin'||user?.role==='owner'
  async function run(fn:()=>Promise<void>){
   if(busy)return
   lock(true);fail('')
@@ -41,20 +42,18 @@ function Desk(){
  <figure><img src={campaign} alt="COSMOS lipstick, petal mist and blush on burgundy satin"/><figcaption>{brand}<span>Beauty boutique</span></figcaption></figure>
  <section><div className="eyebrow">COSMOS  /  Staff portal</div>
  <h1>Welcome back</h1><p>Sign in to manage your store or deliveries.</p>
- <form onSubmit={e=>{const b=form(e);void run(async()=>{const r=await api('auth/login',b)
+ <GoogleLogin/><form onSubmit={e=>{const b=form(e);void run(async()=>{const r=await api('auth/login',b)
  if(r.user.role==='customer')throw Error('Use the COSMOS customer app')
  sessionStorage.token=r.token;setUser(r.user)})}}>
  <label>Mobile number<input required autoComplete="username" placeholder="10-digit number" name="phone" inputMode="tel" pattern="[0-9]{10}"/></label>
  <label>Password<input required type="password" name="password" autoComplete="current-password" placeholder="Your password"/></label>
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
- return <><header>{brand}<span className="identity">{user.name} · {admin?'Store':'Delivery'}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
- <main><nav>{(admin?['Orders','Cash','Drivers','Inventory','Settings']:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.clear();location.reload()}})}>Sign out</button></header>
+ <main><nav>{(admin?['Orders','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {error&&<p role="alert">{error}</p>}
  <div className="eyebrow">{admin?"Store management":"Delivery partner"}</div><h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
- {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Drivers'?<section><form onSubmit={e=>{const b=form(e),f=e.currentTarget;void run(async()=>{await api('drivers',b);f.reset()})}}>
- <input name="name" placeholder="Driver name" required/><input name="phone" placeholder="10-digit mobile" required pattern="[0-9]{10}"/><input type="password" name="password" autoComplete="new-password" placeholder="Password · 8+ characters" minLength={8} required/><button disabled={busy}>Add driver</button></form>
- {drivers.map(d=><p key={d.phone}>{d.name} · {d.phone}</p>)}</section>:<>
+ {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Access'?<Access/>:<>
  <aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>
  {!orders.length&&<section className="empty"><img src={campaign} alt=""/><div><h2>{tab==='Cash'?'No pending collections':'No orders here yet'}</h2><p>{tab==='Cash'?'Collected cash awaiting handover will appear here.':'New orders will appear here automatically.'}</p></div></section>}
  <div className="grid orders">{orders.map(o=>{
@@ -71,7 +70,7 @@ function Desk(){
  {s==='Accepted'&&btn('Packed')}
  {['Packed','Assigned','Accepted'].includes(s)&&btn('Cancelled')}
  {o.cash==='Collected'&&<button disabled={busy} onClick={()=>confirm('Received '+money(o.total)+' from driver?')&&update(o,'Settled')}>Confirm handover</button>}</div>
- {['Packed','Assigned'].includes(s)&&<form onSubmit={e=>update(o,'Assigned',form(e))}><select name="driver" required defaultValue=""><option value="">Choose driver</option>{drivers.map(d=><option value={d.phone} key={d.phone}>{d.name}</option>)}</select><button disabled={busy}>{s==='Assigned'?'Reassign':'Assign'}</button></form>}</>:<>
+ {['Packed','Assigned'].includes(s)&&<form onSubmit={e=>update(o,'Assigned',form(e))}><select name="driver" required defaultValue=""><option value="">Choose driver</option>{drivers.map(d=><option value={d._id} key={d._id}>{d.name}</option>)}</select><button disabled={busy}>{s==='Assigned'?'Reassign':'Assign'}</button></form>}</>:<>
  {s==='Assigned'&&<button disabled={busy} onClick={()=>update(o,'On the way')}>Picked up · start delivery</button>}
  {s==='On the way'&&btn('Arriving soon')}
  {['On the way','Arriving soon'].includes(s)&&<form onSubmit={e=>update(o,'Delivered',{otp:form(e).otp,collected:true})}>

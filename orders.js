@@ -47,6 +47,7 @@ const actions={
  customer:{Placed:['Cancelled']}
 }
 export async function transition(db,u,id,b){
+ if(u.role==='owner')u={...u,role:'admin'}
  const o=await db.get('orders',id),next=b.status
  check(o&&(u.role==='admin'||(u.role==='customer'?o.owner===u._id:o.driver===u._id)),'Order unavailable',403)
  if(next==='Settled'){
@@ -55,7 +56,7 @@ export async function transition(db,u,id,b){
  }else{
   check(actions[u.role]?.[o.status]?.includes(next),'Invalid order change',409)
   if(next==='Assigned'){
-   const driver=await db.get('users',clean(b.driver))
+   const driver=await db.get('users',clean(b.driver,220))
    check(driver?.role==='driver'&&driver.active,'Choose an active driver')
    o.driver=driver._id
    o.driverName=driver.name

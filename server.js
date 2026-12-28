@@ -1,3 +1,4 @@
+import {staffRoutes} from './staff.js'
 import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -17,11 +18,11 @@ export function api(tx){
  const io=new Server(server,{cors:{origin}})
  io.use(async(socket,next)=>{
   try{const u=await session(tx,socket.handshake.auth.token)
-   socket.join(u.role==='admin'?'staff':u._id);next()
+   socket.join(u._id);if(['admin','owner'].includes(u.role))socket.join('staff');next()
   }catch{next(new Error('Please sign in'))}
  })
  app.set('trust proxy',1)
- app.use(helmet(),cors({origin}),express.json({limit:'1mb'}))
+ app.use(helmet({crossOriginOpenerPolicy:{policy:'same-origin-allow-popups'},contentSecurityPolicy:{directives:{scriptSrc:["'self'",'https://accounts.google.com'],frameSrc:["'self'",'https://accounts.google.com'],connectSrc:["'self'",'https://accounts.google.com'],imgSrc:["'self'",'data:','https:']}}}),cors({origin}),express.json({limit:'1mb'}))
  app.use('/api',rateLimit({windowMs:60000,limit:240}))
  app.use('/api/auth',rateLimit({windowMs:60000,limit:15}))
  app.use(express.static('web/dist'))
@@ -29,13 +30,14 @@ export function api(tx){
   try{
    const token=req.headers.authorization?.replace(/^Bearer /,'')
    const u=roles?await session(tx,token):null
-   if(roles&&roles!=='*')check(roles===u.role,'Forbidden',403)
+   if(roles&&roles!=='*')check(roles===u.role||(roles==='admin'&&u.role==='owner'&&path!=='/api/access'),'Forbidden',403)
    res.set('Cache-Control','no-store').json(await fn(req.body||{},u,req.query,req.params.id,token))
   }catch(e){next(e)}
  })
+ staffRoutes(route,tx,io)
  route('get','/health',null,()=>tx(async db=>({ready:!!await settings(db)})))
  route('post','/api/auth/signup',null,b=>register(tx,b))
- route('post','/api/auth/login',null,b=>login(tx,b))
+ route('post','/api/auth/login',null,async b=>{const result=await login(tx,b);check(!result.user.email,'Use Google',403);return result})
  route('post','/api/logout','*',async(b,u,q,id,t)=>{await logout(tx,t);return {ok:true}})
  route('get','/api/me','*',(_,u)=>u)
  route('put','/api/me','customer',(b,u)=>tx(async db=>{
@@ -69,10 +71,9 @@ export function api(tx){
   await db.put('items',row)
   return {amount:row.price*b.qty}
  }))
- route('get','/api/drivers','admin',()=>tx(async db=>(await db.list('users',{role:'driver'},200)).map(profile)))
- route('post','/api/drivers','admin',b=>register(tx,b,'driver'))
+ route('get','/api/drivers','admin',()=>tx(async db=>(await db.list('users',{role:'driver',active:true},200)).map(profile)))
  route('get','/api/orders','*',(_,u,q)=>tx(async db=>{
-  const filter=u.role==='admin'?{}:u.role==='driver'?{driver:u._id}:{owner:u._id}
+  const filter=['admin','owner'].includes(u.role)?{}:u.role==='driver'?{driver:u._id}:{owner:u._id}
   if(q.cash)filter.cash=clean(q.cash)
   return (await db.list('orders',filter,50,50*number(Number(q.page||0)))).sort((a,b)=>a._id.localeCompare(b._id)).map(o=>visible(o,u))
  }))

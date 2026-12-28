@@ -1,7 +1,7 @@
 import {register} from './auth.js'
 import {saveItem} from './catalog.js'
 export async function seed(tx){
- for(const [role,phone,name] of [['admin','9000000001','Store'],['driver','9000000002','Kiran'],['customer','9000000003','Anu']])
+ for(const [role,phone,name] of [['admin','9000000001','Admin'],['owner','9000000004','Owner'],['driver','9000000002','Kiran'],['customer','9000000003','Anu']])
   await register(tx,{phone,name,password:'cosmos-demo'},role)
  await tx(async db=>{
   await db.put('settings',{_id:'store',open:true,areas:['577001','577002','577003','577004','577005'],phone:'9000000001',minimum:0,minutes:30,fee:2500})
