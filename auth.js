@@ -35,6 +35,7 @@ export async function session(tx,token){
   check(s?.until>Date.now(),'Please sign in again',401)
   const user=await db.get('users',s.user)
   check(!(process.env.NODE_ENV==='production'&&['owner','driver'].includes(user?.role)&&!user.managed)&&user?.active&&(s.version||0)===(user.version||0),'Account inactive',401)
+  if(user.role==='admin'&&process.env.ADMIN_GOOGLE_EMAIL)check(user.email===process.env.ADMIN_GOOGLE_EMAIL.trim().toLowerCase(),'Admin account disabled',401)
   return profile(user)
  })
 }

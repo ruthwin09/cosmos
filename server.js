@@ -16,7 +16,7 @@ import {seed} from './demo.js'
 
 export function api(tx){
  const app=express(),server=createServer(app)
- const origin=process.env.CLIENT_URL||'http://localhost:5173'
+ const origin=process.env.CLIENT_URL||process.env.RENDER_EXTERNAL_URL||'http://localhost:5173'
  const io=new Server(server,{cors:{origin}})
  io.use(async(socket,next)=>{
   try{const u=await session(tx,socket.handshake.auth.token)
@@ -39,6 +39,7 @@ export function api(tx){
  })
  staffRoutes(route,tx,io)
  notificationRoutes(route,tx)
+ app.get('/live',(_,res)=>res.json({running:true}))
  route('get','/health',null,()=>tx(async db=>({ready:!!await settings(db)})))
  route('post','/api/auth/signup',null,b=>register(tx,b))
  route('post','/api/auth/login',null,b=>login(tx,b))
@@ -108,12 +109,24 @@ export function api(tx){
 if(import.meta.url===pathToFileURL(process.argv[1]).href){
  const demo=process.argv.includes('--demo')
  check(!demo||process.env.NODE_ENV!=='production','Demo is local only')
- if(!demo)check(process.env.MONGODB_URI&&process.env.ADMIN_PHONE&&process.env.ADMIN_PASSWORD,'Missing Atlas or admin settings')
+ const googleAdmin=process.env.ADMIN_GOOGLE_EMAIL
+ const configured=process.env.MONGODB_URI&&(googleAdmin?process.env.GOOGLE_CLIENT_ID:process.env.ADMIN_PHONE&&process.env.ADMIN_PASSWORD)
+ if(!demo&&!configured){
+  const pending=express()
+  pending.use(helmet())
+  pending.get('/live',(_,res)=>res.json({running:true,ready:false}))
+  pending.get('/health',(_,res)=>res.status(503).json({ready:false}))
+  pending.use('/api',(_,res)=>res.status(503).json({message:'COSMOS is awaiting configuration'}))
+  pending.get('/',(_,res)=>res.status(200).send('<!doctype html><title>COSMOS</title><main><h1>COSMOS</h1><p>The store is not open yet. Ordering is unavailable.</p></main>'))
+  pending.listen(Number(process.env.PORT||5000),'0.0.0.0')
+  console.warn('Setup required. Ordering disabled until database and administrator settings are provided.')
+ }else{
  const tx=demo?memory():await atlas(process.env.MONGODB_URI)
  if(demo)await seed(tx)
- else if(!await tx(db=>db.get('users',process.env.ADMIN_PHONE)))
+ else if(!googleAdmin&&!await tx(db=>db.get('users',process.env.ADMIN_PHONE)))
   await register(tx,{phone:process.env.ADMIN_PHONE,password:process.env.ADMIN_PASSWORD,name:'COSMOS'},'admin')
  const port=Number(process.env.PORT||5000)
  const server=api(tx).listen(port,demo?'127.0.0.1':'0.0.0.0',()=>console.log('COSMOS listening on '+port))
  process.on('SIGTERM',()=>{server.close(()=>process.exit());setTimeout(()=>process.exit(),8000).unref()})
+}
 }

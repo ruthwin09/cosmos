@@ -12,8 +12,14 @@ export async function signIn(tx,credential){
 export async function authorize(tx,claims){
  check(claims?.email_verified===true&&claims.sub&&claims.email,'Verified Google account required',401)
  const email=emailOf(claims.email)
+ const primary=process.env.ADMIN_GOOGLE_EMAIL?.trim().toLowerCase()
+ if(primary===email)check(email.endsWith('@gmail.com')||claims.hd,'Use a Gmail or Workspace account for administration',403)
  const user=await tx(async db=>{
-  const u=await db.get('users','google:'+email)
+  let u=await db.get('users','google:'+email)
+  if(primary===email&&!u){
+   u={_id:'google:'+email,email,name:'COSMOS Admin',role:'admin',active:true,version:1}
+  }
+  if(u?.role==='admin')check(primary===email,'Admin account disabled',403)
   check(u?.active&&(!u.subject||u.subject===claims.sub),'Ask your administrator for access',403)
   if(!u.subject){u.subject=claims.sub;await db.put('users',u)}
   return u
@@ -29,6 +35,7 @@ export function staffRoutes(route,tx,io){
   check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),'Invalid email')
   const result=await tx(async db=>{
    const old=await db.get('users',id)
+   check(old?.role!=='admin'&&email!==process.env.ADMIN_GOOGLE_EMAIL?.trim().toLowerCase(),'Admin account is protected',403)
    if(b.revoke){
     check(old,'Unknown account',404)
     if(old.role==='driver'){

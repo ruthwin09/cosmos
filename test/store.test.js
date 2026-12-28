@@ -119,3 +119,14 @@ test('skip expired stock and reserve earliest valid batch',()=>{
 })
 
 
+
+test('Google administrator is pinned to the configured email and provider identity',async()=>{
+ const previous=process.env.ADMIN_GOOGLE_EMAIL
+ try{
+  process.env.ADMIN_GOOGLE_EMAIL='test.admin@gmail.com'
+  const tx=memory(),claims={sub:'123',email:'test.admin@gmail.com',email_verified:true}
+  assert.equal((await authorize(tx,claims)).user.role,'admin')
+  await assert.rejects(authorize(tx,{...claims,sub:'999'}))
+  await assert.rejects(authorize(tx,{...claims,email:'other@gmail.com'}))
+ }finally{if(previous===undefined)delete process.env.ADMIN_GOOGLE_EMAIL;else process.env.ADMIN_GOOGLE_EMAIL=previous}
+})
