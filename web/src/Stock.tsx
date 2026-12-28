@@ -36,20 +36,37 @@ async function preview(file:File){
  })
 }
 export function Stock(){
+ const [exact,scan]=useState(false)
  const [rows,setRows]=useState<Item[]>([]),[query,search]=useState(''),[page,go]=useState(0)
  const [message,say]=useState(''),[busy,lock]=useState(false),[version,reload]=useState(0)
  const [editing,edit]=useState<Record<string,string>|null>(null)
  useEffect(()=>{
   let active=true
-  const timer=setTimeout(()=>api('stock?page='+page+'&q='+encodeURIComponent(query.trim())).then(r=>{if(active)setRows(r)}).catch(e=>say(e.message)),250)
+  const timer=setTimeout(()=>api('stock?page='+page+(exact?'&barcode=':'&q=')+encodeURIComponent(query.trim())).then(r=>{if(active)setRows(r)}).catch(e=>say(e.message)),250)
   return ()=>{active=false;clearTimeout(timer)}
- },[query,page,version])
+ },[query,page,version,exact])
  async function run(fn:()=>Promise<string>){
   lock(true);say('')
   try{say(await fn())}catch(e){say((e as Error).message)}finally{lock(false);reload(v=>v+1)}
  }
  return <><section><div className="row"><button onClick={()=>edit({})}>+ New SKU</button>
  <a download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
+ <button disabled={busy} className="light" onClick={()=>run(async()=>{
+  const {default:csv}=await import('papaparse')
+  const records=[]
+  for(let i=0;;i++){
+   const batch:Item[]=await api('stock?export=1&page='+i)
+   for(const p of batch)for(const lot of p.lots)records.push([p._id,p.name,p.brand,p.variant,p.category,p.price/100,p.barcode||'',lot.id,lot.qty,lot.expiry,p.image,lot.held,p.active])
+   say('Exporting '+records.length+' batches')
+   if(batch.length<500)break
+  }
+  const result=csv.unparse([[...columns,'reserved','active'],...records],{escapeFormulae:true})
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([result],{type:'text/csv;charset=utf-8'}))
+  link.download='cosmos-inventory.csv';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  return records.length+' batches exported'
+ })}>Export stock</button>
  <label>Import CSV / Excel<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{
   const file=e.target.files?.[0];e.target.value=''
   if(file)void run(async()=>{
@@ -66,6 +83,7 @@ export function Stock(){
  <div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} defaultValue={editing[c]} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
  <button disabled={busy}>Save product and batch</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
  <p role="status">{message}</p>
+ <label><input type="checkbox" checked={exact} onChange={e=>{scan(e.target.checked);go(0)}}/> Exact barcode lookup</label>
  <input placeholder="Scan barcode or search name, brand, shade, SKU" value={query} onChange={e=>{search(e.target.value);go(0)}}/></section>
  <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>{page+1}<button disabled={rows.length<32} onClick={()=>go(page+1)}>Next</button></nav>
  <div className="grid">{rows.map(p=><section key={p._id}>

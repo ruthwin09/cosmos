@@ -15,7 +15,8 @@ export function memory(){
      m.set(k,structuredClone(row))},
     list:(t,filter={},limit=50,skip=0)=>{
      const result=[]
-     for(const v of table(t).values()){
+     const values=t==='orders'?[...table(t).values()].sort((a,b)=>a._id.localeCompare(b._id)):table(t).values()
+     for(const v of values){
       if(!Object.entries(filter).every(([k,x])=>x instanceof RegExp?x.test(v[k]):v[k]===x))continue
       if(skip-->0)continue
       result.push(structuredClone(v))
@@ -33,7 +34,7 @@ export function memory(){
 export async function atlas(uri){
  await mongoose.connect(uri,{maxPoolSize:10,serverSelectionTimeoutMS:8000})
  const db=mongoose.connection.db
- for(const [name,keys] of [['orders',{owner:1,_id:1}],['orders',{driver:1,_id:1}],['items',{search:1}],['items',{category:1,_id:1}],['items',{barcode:1}],['users',{role:1}]]){
+ for(const [name,keys] of [['orders',{owner:1,_id:1}],['orders',{driver:1,_id:1}],['orders',{cash:1,_id:1}],['items',{active:1,_id:1}],['items',{category:1,_id:1}],['items',{barcode:1}],['users',{role:1}]]){
   await db.collection(name).createIndex(keys,keys.barcode?{unique:true,sparse:true}:{})
  }
  return fn=>mongoose.connection.transaction(session=>fn({

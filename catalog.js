@@ -49,6 +49,6 @@ export async function catalogue(db,q,admin){
  if(q.category)filter.category=clean(q.category)
  if(q.barcode)filter.barcode=clean(q.barcode)
  if(q.q)filter.search=new RegExp(clean(q.q,50).toLowerCase().replace(/[^a-z0-9 ]/g,'\\$&'))
- const rows=await db.list('items',filter,32,number(Number(q.page||0))*32)
+ const rows=await db.list('items',filter,admin&&q.export==='1'?500:32,number(Number(q.page||0))*(admin&&q.export==='1'?500:32))
  return rows.map(({lots,search,...item})=>({...item,stock:available({lots}),...(admin?{lots}:{})}))
 }
