@@ -1,0 +1,44 @@
+import mongoose from 'mongoose'
+
+// Test and loopback demo adapter. Roll back only keys touched by this command.
+export function memory(){
+ const tables=new Map()
+ let tail=Promise.resolve()
+ return fn=>{
+  const run=tail.then(async()=>{
+   const undo=[]
+   const table=t=>{if(!tables.has(t))tables.set(t,new Map());return tables.get(t)}
+   try{return await fn({
+    get:(t,id)=>structuredClone(table(t).get(id)),
+    put:(t,row)=>{const m=table(t),k=row._id,old=m.get(k)
+     undo.push(()=>old?m.set(k,old):m.delete(k))
+     m.set(k,structuredClone(row))},
+    list:(t,filter={},limit=50,skip=0)=>{
+     const result=[]
+     for(const v of table(t).values()){
+      if(!Object.entries(filter).every(([k,x])=>x instanceof RegExp?x.test(v[k]):v[k]===x))continue
+      if(skip-->0)continue
+      result.push(structuredClone(v))
+      if(result.length>=limit)break
+     }
+     return result
+    }
+   })}catch(e){undo.reverse().forEach(f=>f());throw e}
+  })
+  tail=run.catch(()=>{})
+  return run
+ }
+}
+
+export async function atlas(uri){
+ await mongoose.connect(uri,{maxPoolSize:10,serverSelectionTimeoutMS:8000})
+ const db=mongoose.connection.db
+ for(const [name,keys] of [['orders',{owner:1,_id:1}],['orders',{driver:1,_id:1}],['items',{search:1}],['items',{category:1,_id:1}],['items',{barcode:1}],['users',{role:1}]]){
+  await db.collection(name).createIndex(keys,keys.barcode?{unique:true,sparse:true}:{})
+ }
+ return fn=>mongoose.connection.transaction(session=>fn({
+  get:(t,_id)=>db.collection(t).findOne({_id},{session}),
+  put:(t,row)=>db.collection(t).replaceOne({_id:row._id},row,{upsert:true,session}),
+  list:(t,filter={},limit=50,skip=0)=>db.collection(t).find(filter,{session}).sort({_id:1}).skip(skip).limit(limit).toArray()
+ }))
+}
