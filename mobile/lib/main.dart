@@ -309,7 +309,7 @@ class _Shop extends State<Shop> {
             (b['sub'] == 'perfume' ? 1 : 0) - (a['sub'] == 'perfume' ? 1 : 0),
       );
     return SizedBox(
-      height: 184,
+      height: 160,
       child: PageView.builder(
         key: const PageStorageKey('beauty-edits'),
         itemCount: min(4, slides.length),
@@ -910,7 +910,7 @@ class _Shop extends State<Shop> {
               children: [
                 if (store.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.only(bottom: 8),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -984,7 +984,7 @@ class _Shop extends State<Shop> {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: count.toInt(),
               mainAxisExtent:
-                  tileWidth +
+                  min(tileWidth, 152.0) +
                   160 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
               crossAxisSpacing: 14,
               mainAxisSpacing: 18,

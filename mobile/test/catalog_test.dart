@@ -58,7 +58,13 @@ void main() {
       expect(find.text('Lips'), findsWidgets);
       expect(find.text('Velvet Lip Colour'), findsOneWidget);
       expect(find.byType(Image), findsWidgets);
+      await tester.drag(
+        find.byType(CustomScrollView).first,
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Velvet Lip Colour'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Velvet Lip Colour'));
       await tester.pumpAndSettle();
       expect(find.text('In stock · Cash on delivery'), findsOneWidget);
