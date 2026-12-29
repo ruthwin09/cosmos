@@ -36,9 +36,9 @@ jobs:
           dart format lib
           flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter test --no-pub
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=API_URL=https://cosmos-store.onrender.com
       - uses: actions/upload-artifact@v4
         with:
-          name: cosmos-emulator
+          name: cosmos-android-live-test
           path: mobile/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
