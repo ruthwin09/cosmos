@@ -1,3 +1,4 @@
+import {customerRoutes} from './customer-google.js'
 import {notificationRoutes,notify} from './notify.js'
 import {suggest,importPhotos,remember,localPhoto} from './images.js'
 import {staffRoutes} from './staff.js'
@@ -37,6 +38,7 @@ export function api(tx){
    res.set('Cache-Control','no-store').json(await fn(req.body||{},u,req.query,req.params.id,token))
   }catch(e){next(e)}
  })
+ customerRoutes(route,tx)
  staffRoutes(route,tx,io)
  notificationRoutes(route,tx)
  app.get('/live',(_,res)=>res.json({running:true}))

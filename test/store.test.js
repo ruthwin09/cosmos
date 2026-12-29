@@ -130,3 +130,22 @@ test('Google administrator is pinned to the configured email and provider identi
   await assert.rejects(authorize(tx,{...claims,email:'other@gmail.com'}))
  }finally{if(previous===undefined)delete process.env.ADMIN_GOOGLE_EMAIL;else process.env.ADMIN_GOOGLE_EMAIL=previous}
 })
+
+import {customerGoogle} from '../customer-google.js'
+import {createHash} from 'node:crypto'
+test('Google customers are isolated from staff, with one-use device-bound codes',async()=>{
+ const tx=memory(),{grant,exchange}=customerGoogle(tx)
+ const verifier='a'.repeat(64),nonce=createHash('sha256').update(verifier).digest('hex')
+ const claims={sub:'123',email:'owner@example.org',email_verified:true,nonce}
+ await tx(db=>db.put('users',{_id:'google:'+claims.email,role:'owner',active:true}))
+ assert.throws(()=>grant({...claims,email_verified:false},nonce))
+ assert.throws(()=>grant({...claims,nonce:'wrong'},nonce))
+ const {code}=grant(claims,nonce)
+ await assert.rejects(exchange({code,verifier:'wrong'}))
+ const {user}=await exchange({code,verifier})
+ assert.equal(user.role,'customer')
+ assert.equal(user._id,'customer-google:123')
+ await assert.rejects(exchange({code,verifier}))
+ const again=await exchange({...grant(claims,nonce),verifier})
+ assert.equal(again.user._id,user._id)
+})
