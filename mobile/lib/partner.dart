@@ -19,7 +19,7 @@ class _PartnerDeskState extends State<PartnerDesk> {
   static const filters = ['&delivery=active', '&cash=Collected', ''];
   List<RowData> rows = [];
   int tab = 0, page = 0, revision = 0;
-  bool busy = false, loading = true;
+  bool busy = false, submitting = false, loading = true;
   String error = '';
   late final Timer poll;
   @override
@@ -162,6 +162,7 @@ class _PartnerDeskState extends State<PartnerDesk> {
         ),
       );
       if (ok != true || !mounted) return;
+      setState(() => submitting = true);
       await widget.api.request("orders/${order['_id']}", {
         'status': status,
         if (complete) ...{'otp': value, 'collected': true},
@@ -186,7 +187,11 @@ class _PartnerDeskState extends State<PartnerDesk> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(describe(e))));
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted)
+        setState(() {
+          busy = false;
+          submitting = false;
+        });
     }
   }
 
@@ -387,7 +392,7 @@ class _PartnerDeskState extends State<PartnerDesk> {
                     ],
                   ),
                 ),
-                if (loading || busy) const LinearProgressIndicator(),
+                if (loading || submitting) const LinearProgressIndicator(),
                 if (error.isNotEmpty)
                   Text(error, style: const TextStyle(color: rose)),
                 if (rows.isEmpty && !loading && error.isEmpty)
