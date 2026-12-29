@@ -17,14 +17,26 @@ export function customerGoogle(tx){
   check(pending.size<2000,'Try again shortly',429)
   const code=randomBytes(32).toString('hex')
   pending.set(digest(code),{challenge,until:now+120000,id:'customer-google:'+clean(claims.sub,255),
-    email:clean(claims.email,254),name:String(claims.name||claims.email).trim().slice(0,60)||'Customer'})
+    subject:clean(claims.sub,255),email:clean(claims.email,254),name:String(claims.name||claims.email).trim().slice(0,60)||'Customer'})
   return {code}
  }
- async function exchange({code,verifier}){
+ async function exchange({code,verifier,mobileRoles}){
   const key=digest(clean(code,64)),item=pending.get(key)
   check(item?.until>Date.now()&&digest(clean(verifier,64))===item.challenge,'Sign-in expired. Please try again.',401)
   pending.delete(key)
   const user=await tx(async db=>{
+   // Older customer-only apps cannot display rider sessions.
+   if(mobileRoles===true){
+    const rider=await db.get('users','google:'+item.email.toLowerCase())
+    if(rider?.active&&rider.managed&&rider.role==='driver'){
+     check(!rider.subject||rider.subject===item.subject,'Google account mismatch. Contact your administrator.',403)
+     if(!rider.subject){
+      rider.subject=item.subject
+      await db.put('users',rider)
+     }
+     return rider
+    }
+   }
    const existing=await db.get('users',item.id)
    if(existing){
     check(existing.active&&existing.role==='customer','Account inactive',403)

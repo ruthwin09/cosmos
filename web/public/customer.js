@@ -19,7 +19,7 @@ async function start(){
   }catch{failed()}
  }})
  google.accounts.id.renderButton(sign,{size:'large',text:'continue_with',shape:'pill'})
- statusLine.textContent='Choose the Google account you want to use for shopping.'
+ statusLine.textContent='Choose your Google account. Approved delivery partners will open their rider dashboard.'
 }
 function failed(){statusLine.textContent='Close this page and try again from the COSMOS app.'}
 start().catch(failed)

@@ -205,3 +205,24 @@ test('global price sort is stable across category pages',async()=>{
   assert.equal((await catalogue(db,{category:'Face',sort:'high'},false))[0].price,99)
  })
 })
+
+test('mobile Google routing checks managed rider grant, subject, role and revocation',async()=>{
+ const {session}=await import('../auth.js')
+ const tx=memory(),{grant,exchange}=customerGoogle(tx)
+ const verifier='b'.repeat(64),nonce=createHash('sha256').update(verifier).digest('hex')
+ const claims={sub:'abc',email:'Rider@gmail.com',email_verified:true,nonce}
+ const login=(extra={},mobileRoles=true)=>exchange({...grant({...claims,...extra},nonce),verifier,mobileRoles,role:'driver'})
+ const id='google:rider@gmail.com'
+ assert.equal((await login()).user.role,'customer')
+ await tx(db=>db.put('users',{_id:id,role:'driver',managed:true,active:true,version:1,name:'Rider'}))
+ assert.equal((await login({},false)).user.role,'customer')
+ const r=await login()
+ assert.equal(r.user.role,'driver')
+ assert.equal((await session(tx,r.token))._id,id)
+ await assert.rejects(login({sub:'other'}))
+ await tx(async db=>db.put('users',{...await db.get('users',id),active:false,version:2}))
+ await assert.rejects(session(tx,r.token))
+ assert.equal((await login()).user.role,'customer')
+ await tx(async db=>db.put('users',{...await db.get('users',id),active:true,role:'owner'}))
+ assert.equal((await login()).user.role,'customer')
+})

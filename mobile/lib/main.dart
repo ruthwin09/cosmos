@@ -20,6 +20,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+part 'partner.dart';
+
 typedef RowData = Map<String, dynamic>;
 const rose = Color(0xff86243d);
 const ink = Color(0xff341521);
@@ -1078,6 +1080,7 @@ class _Shop extends State<Shop> {
         throw Exception('Please try Google sign-in again.');
       await signedIn(
         await api.request('auth/customer/exchange', {
+          'mobileRoles': true,
           'verifier': verifier,
           'code': code,
         }),
@@ -1089,7 +1092,7 @@ class _Shop extends State<Shop> {
   }
 
   Future<void> signedIn(RowData r, {bool persist = true}) async {
-    if (r['user']['role'] != 'customer')
+    if (!['driver', 'customer'].contains(r['user']['role']))
       throw Exception('Please use the staff dashboard.');
     if (!mounted) return;
     api.token = r['token'];
@@ -1102,6 +1105,13 @@ class _Shop extends State<Shop> {
     }
     if (!mounted) return;
     user = r['user'];
+    if (user['role'] == 'driver') {
+      tab = 0;
+      cart.clear();
+      orders = [];
+      password.clear();
+      return;
+    }
     if (widget.source == null)
       unawaited(
         alerts.start(
@@ -1158,6 +1168,11 @@ class _Shop extends State<Shop> {
         ),
       ], dark: true),
       title(signup ? 'Create your account' : 'Welcome back'),
+      const Text(
+        'Riders: continue with your approved Google account.',
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 8),
       OutlinedButton.icon(
         onPressed: busy ? null : () => run(googleLogin),
         icon: const Icon(Icons.account_circle_outlined),
@@ -2024,7 +2039,7 @@ class _Shop extends State<Shop> {
       await api.request('logout', {});
     } finally {
       try {
-        await vault.delete(key: 'session');
+        if (widget.source == null) await vault.delete(key: 'session');
       } catch (_) {
         issue = 'Could not clear saved sign-in.';
       }
@@ -2045,149 +2060,153 @@ class _Shop extends State<Shop> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      centerTitle: true,
-      leading: tab == 0 ? categoryMenu() : null,
-      title: const Text(
-        'COSMOS',
-        style: TextStyle(
-          fontFamily: 'serif',
-          letterSpacing: 5,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      actions: [
-        if (tab == 0)
-          IconButton(
-            tooltip: 'Wishlist',
-            icon: Icon(
-              savedOnly ? Icons.favorite : Icons.favorite_border,
-              color: rose,
+  Widget build(BuildContext context) => user['role'] == 'driver'
+      ? PartnerDesk(api: api, profile: user, onExit: () => run(signOut))
+      : Scaffold(
+          appBar: AppBar(
+            centerTitle: true,
+            leading: tab == 0 ? categoryMenu() : null,
+            title: const Text(
+              'COSMOS',
+              style: TextStyle(
+                fontFamily: 'serif',
+                letterSpacing: 5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-            onPressed: () => setState(() {
-              if (user.isEmpty) {
-                tab = 3;
-              } else {
-                savedOnly = !savedOnly;
-              }
-            }),
-          )
-        else
-          IconButton(
-            onPressed: () =>
-                (tab == 2 || tab == 4) && user.isNotEmpty ? track() : load(),
-            icon: const Icon(Icons.refresh),
+            actions: [
+              if (tab == 0)
+                IconButton(
+                  tooltip: 'Wishlist',
+                  icon: Icon(
+                    savedOnly ? Icons.favorite : Icons.favorite_border,
+                    color: rose,
+                  ),
+                  onPressed: () => setState(() {
+                    if (user.isEmpty) {
+                      tab = 3;
+                    } else {
+                      savedOnly = !savedOnly;
+                    }
+                  }),
+                )
+              else
+                IconButton(
+                  onPressed: () => (tab == 2 || tab == 4) && user.isNotEmpty
+                      ? track()
+                      : load(),
+                  icon: const Icon(Icons.refresh),
+                ),
+            ],
           ),
-      ],
-    ),
-    body: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            if (issue.isNotEmpty)
-              ListTile(
-                title: Text(issue, style: const TextStyle(color: rose)),
-                trailing: IconButton(
-                  onPressed: () => setState(() => issue = ''),
-                  icon: const Icon(Icons.close),
-                ),
-              ),
-            Expanded(
-              child: AbsorbPointer(
-                absorbing: busy,
-                child: tab == 0
-                    ? home()
-                    : tab == 1
-                    ? bag()
-                    : user.isEmpty
-                    ? login()
-                    : tab == 2
-                    ? history()
-                    : tab == 4
-                    ? delivery()
-                    : account(),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  if (issue.isNotEmpty)
+                    ListTile(
+                      title: Text(issue, style: const TextStyle(color: rose)),
+                      trailing: IconButton(
+                        onPressed: () => setState(() => issue = ''),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ),
+                  Expanded(
+                    child: AbsorbPointer(
+                      absorbing: busy,
+                      child: tab == 0
+                          ? home()
+                          : tab == 1
+                          ? bag()
+                          : user.isEmpty
+                          ? login()
+                          : tab == 2
+                          ? history()
+                          : tab == 4
+                          ? delivery()
+                          : account(),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    ),
-    bottomNavigationBar: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (tab == 0 && cart.isNotEmpty)
-          Material(
-            color: rose,
-            child: InkWell(
-              onTap: () => setState(() => tab = 1),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        money(
-                          cart.values.fold<int>(
-                            0,
-                            (a, p) =>
-                                a + (p['price'] as int) * (p['qty'] as int),
+          ),
+          bottomNavigationBar: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (tab == 0 && cart.isNotEmpty)
+                Material(
+                  color: rose,
+                  child: InkWell(
+                    onTap: () => setState(() => tab = 1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              money(
+                                cart.values.fold<int>(
+                                  0,
+                                  (a, p) =>
+                                      a +
+                                      (p['price'] as int) * (p['qty'] as int),
+                                ),
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                          const Text(
+                            'Go to bag  →',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const Text(
-                      'Go to bag  →',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
+              NavigationBar(
+                selectedIndex: tab,
+                onDestinationSelected: navigate,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.storefront_outlined),
+                    label: 'Shop',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: cart.isNotEmpty,
+                      label: Text('${cart.length}'),
+                      child: const Icon(Icons.shopping_bag_outlined),
+                    ),
+                    label: 'Bag',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    label: 'Orders',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    label: 'Profile',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.local_shipping_outlined),
+                    label: 'Delivery',
+                  ),
+                ],
               ),
-            ),
+            ],
           ),
-        NavigationBar(
-          selectedIndex: tab,
-          onDestinationSelected: navigate,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.storefront_outlined),
-              label: 'Shop',
-            ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: cart.isNotEmpty,
-                label: Text('${cart.length}'),
-                child: const Icon(Icons.shopping_bag_outlined),
-              ),
-              label: 'Bag',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              label: 'Orders',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: 'Profile',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.local_shipping_outlined),
-              label: 'Delivery',
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
+        );
 }

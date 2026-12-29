@@ -65,7 +65,68 @@ class Fixture extends shop.StoreApi {
   }
 }
 
+class RiderFixture extends Fixture {
+  String status = 'Assigned';
+  @override
+  Future<dynamic> request(
+    String path, [
+    shop.RowData? body,
+    String? method,
+  ]) async {
+    if (path == 'auth/login')
+      return {
+        'token': 'staff',
+        'user': {'name': 'Rider', 'role': 'driver'},
+      };
+    if (path == 'orders/COS-1') {
+      status = body!['status'];
+      return {};
+    }
+    if (path.startsWith('orders?'))
+      return [
+        <String, dynamic>{
+          '_id': 'COS-1',
+          'status': status,
+          'total': 45000,
+          'items': [],
+          'cash': 'Pending',
+          'address': {
+            'street': 'Market Road',
+            'pin': '577002',
+            'phone': '9000000003',
+            'name': 'Anu',
+          },
+        },
+      ];
+    return super.request(path, body, method);
+  }
+}
+
 void main() {
+  testWidgets('Server rider role opens assigned work instead of the shop', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    final api = RiderFixture();
+    await tester.pumpWidget(MaterialApp(home: shop.Shop(source: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop'), findsNothing);
+    expect(find.text('Navigate'), findsOneWidget);
+    await tester.tap(find.textContaining('Start delivery'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(api.status, 'On the way');
+    expect(find.text('Verify delivery code'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Rider respects reduced motion and stops after delivery', (
     tester,
   ) async {
