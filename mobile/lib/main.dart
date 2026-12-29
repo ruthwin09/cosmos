@@ -293,7 +293,9 @@ class _Shop extends State<Shop> {
                   Text(
                     p['stock'] == 0
                         ? 'Out of stock'
-                        : "${p['stock']} available · Cash on delivery",
+                        : p['manualStock'] == true
+                            ? 'In stock · Cash on delivery'
+                            : "${p['stock']} available · Cash on delivery",
                   ),
                   const SizedBox(height: 16),
                   FilledButton(

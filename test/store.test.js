@@ -45,6 +45,23 @@ test('COD from shelf to cash desk',async t=>{
  const token='device-registration-token-for-test'
  await call('devices',buyer,{token})
  const basket={items:[{sku:p._id,price:p.price,qty:2}],key:'order-a',fee:2500,address:{name:'Anu',phone:'9000000003',street:'Market Road',pin:'577002'}}
+ const uncounted={sku:'CAT-TEST',name:'Cream',brand:'X',variant:'Small',category:'Face',price:50000}
+ const upload=()=>call('stock',owner,{autoPhotos:true,rows:[uncounted]})
+ const status=async()=> (await call('products?q=CAT-TEST'))[0].stock
+ const availability={sku:'CAT-TEST',soldOut:true}
+ const cart={...basket,key:'manual-order',items:[{sku:'CAT-TEST',price:50000,qty:1}]}
+ await upload()
+ assert.equal(await status(),1)
+ await call('stock/availability',buyer,availability,403)
+ await call('stock/availability',owner,availability)
+ await upload()
+ assert.equal(await status(),0)
+ await call('orders',buyer,cart,409)
+ await call('stock/availability',owner,{...availability,soldOut:false})
+ const manual=await call('orders',buyer,cart)
+ assert.equal(await status(),1)
+ await call('orders/'+manual._id,buyer,{status:'Cancelled'})
+ assert.equal(await status(),1)
  const [a,b]=await Promise.all([1,2].map(()=>call('orders',buyer,basket)))
  assert.equal(a._id,b._id)
  const sent=[]

@@ -86,6 +86,15 @@ export function api(tx){
   return {count:saved.size,missing}
   })
  })
+ route('post','/api/stock/availability','store',(b,u)=>tx(async db=>{
+  const item=await db.get('items',clean(b.sku,48))
+  check(item,'Product not found',404)
+  check(typeof b.soldOut==='boolean','Invalid availability')
+  item.soldOut=b.soldOut
+  await db.put('items',item)
+  await movement(db,item._id,0,u._id,b.soldOut?'Marked out of stock':'Resumed sales')
+  return {soldOut:item.soldOut}
+ }))
  route('post','/api/offline','store',(b,u)=>tx(async db=>{
   const row=await db.get('items',clean(b.sku))
   allocate(row,b.qty,true)

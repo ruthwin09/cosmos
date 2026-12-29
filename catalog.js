@@ -3,7 +3,9 @@ export function check(ok,message='Invalid request',code=400){
  if(!ok)throw Object.assign(new Error(message),{codeHTTP:code})
 }
 export const today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
-export const available=p=>p.lots.reduce((n,b)=>n+(b.expiry>=today()?b.qty-b.held:0),0)
+// Uncounted catalogue items stay available until staff pause sales.
+// The numeric stock field also acts as the purchase limit for older clients.
+export const available=p=>p.soldOut?0:!p.lots.length?1:p.lots.reduce((n,b)=>n+(b.expiry>=today()?b.qty-b.held:0),0)
 export const clean=(s,max=90)=>{check(typeof s==='string'&&s.trim()&&s.length<=max,'Missing or invalid text');return s.trim()}
 export const number=(n,min=0,max=10000000)=>{check(Number.isSafeInteger(n)&&n>=min&&n<=max,'Invalid amount or quantity');return n}
 export async function saveItem(db,input,actor){
@@ -11,7 +13,7 @@ export async function saveItem(db,input,actor){
  check(/^[A-Z0-9_-]+$/.test(sku),'Invalid SKU')
  const prior=await db.get('items',sku)
  const {name,brand,category,variant,price,stock,expiry,batch,image,barcode,active}=input
- const row={_id:sku,name:clean(name,400),brand:clean(brand),category:clean(category),variant:clean(variant),price:number(price,1),active:active??prior?.active??true,lots:prior?.lots||[],image:image||prior?.image||''}
+ const row={_id:sku,name:clean(name,400),brand:clean(brand),category:clean(category),variant:clean(variant),price:number(price,1),active:active??prior?.active??true,soldOut:prior?.soldOut??false,lots:prior?.lots||[],image:image||prior?.image||''}
  check(typeof row.active==='boolean'&&(!row.image||/^https:\/\//.test(clean(row.image,1000))),'Invalid image URL or availability')
  if(barcode||prior?.barcode){
   row.barcode=clean(barcode||prior.barcode,64)
@@ -50,5 +52,5 @@ export async function catalogue(db,q,admin){
  if(q.barcode)filter.barcode=clean(q.barcode)
  if(q.q)filter.search=new RegExp(clean(q.q,50).toLowerCase().replace(/[^a-z0-9 ]/g,'\\$&'))
  const rows=await db.list('items',filter,admin&&q.export==='1'?500:32,number(Number(q.page||0))*(admin&&q.export==='1'?500:32))
- return rows.map(({lots,search,...item})=>({...item,stock:available({lots}),...(admin?{lots}:{})}))
+ return rows.map(({lots,search,...item})=>({...item,stock:available({...item,lots}),manualStock:!lots.length,...(admin?{lots}:{})}))
 }

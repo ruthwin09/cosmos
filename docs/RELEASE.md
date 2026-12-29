@@ -10,7 +10,7 @@
 
 ## Match photographs
 
-In Inventory, choose **Import products and photos**. Use a single CSV or XLSX with product_name, brand, category, price (INR), and title-href. The existing stock template also works. Use a stable SKU for each variant if available. Include batch, stock and expiry (YYYY-MM-DD) together or omit all three to preserve current inventory. New products without lots are listed as sold out. Reuse the same SKU or retailer link on future updates.
+In Inventory, choose **Import products and photos**. Use a single CSV or XLSX with product_name, brand, category, price (INR), and title-href. The existing stock template also works. Use a stable SKU for each variant if available. Include batch, stock and expiry (YYYY-MM-DD) together or omit all three to preserve current inventory. Products without lots stay available for one unit per order until staff select Mark out of stock. Mark in stock reverses this setting. Uploading the sheet again preserves the setting. Adding a batch switches to quantity and expiry tracking. Reuse the same SKU or retailer link on future updates.
 
 A supplied HTTPS image or image_url takes priority. Otherwise COSMOS keeps saved photos, checks local matches and uses Ulta SKU image URLs or looks for the main Amazon India image by ASIN. Retailer availability and usage rights vary. Verify permission before importing. Check thumbnails before adding stock. If a link is unavailable, supply a corrected image URL in the same sheet and reimport. Only the retailer product identifier is needed for external photo requests.
 

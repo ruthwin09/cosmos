@@ -22,10 +22,13 @@ export async function checkout(db,u,b){
  const address={name:clean(a.name),phone:clean(a.phone,10),street:clean(a.street,250),pin:clean(a.pin,6),note:String(a.note||'').slice(0,200)}
  check(/^\d{10}$/.test(address.phone)&&store.areas.includes(address.pin),'Check phone and delivery PIN')
  check(Array.isArray(b.items)&&b.items.length&&b.items.length<=60,'Invalid basket')
+ const seen=new Set()
  const items=[]
  let subtotal=0
  for(const line of b.items){
   const p=await db.get('items',clean(line.sku))
+  check(!seen.has(p?._id),'Use one line per SKU')
+  seen.add(p?._id)
   const parts=allocate(p,line.qty)
   check(line.price===p.price,'Price changed. Refresh your basket.',409)
   items.push({sku:p._id,name:p.name,variant:p.variant,price:p.price,qty:line.qty,parts})

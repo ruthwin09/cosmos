@@ -2,7 +2,7 @@ import {products} from './products'
 import {useEffect,useState} from 'react'
 import {api,form,money} from './client'
 type Lot={id:string,expiry:string,qty:number,held:number}
-type Item={_id:string,name:string,brand:string,variant:string,category:string,price:number,stock:number,active:boolean,barcode?:string,lots:Lot[],image:string}
+type Item={_id:string,name:string,brand:string,variant:string,category:string,price:number,stock:number,soldOut:boolean,active:boolean,barcode?:string,lots:Lot[],image:string}
 const shots=import.meta.glob('../../mobile/assets/*.jpg',{import:'default',eager:true}) as Record<string,string>
 const files:Record<string,string>={'Velvet Lip Colour':'lip','Dew Serum':'serum','Satin Blush':'blush','Soft Kohl':'kohl','Petal Mist':'mist','Milk Cleanser':'cleanser','Gloss Lacquer':'lacquer','Silk Shampoo':'shampoo'}
 function Thumbnail({item}:{item:Item}){
@@ -12,6 +12,7 @@ function Thumbnail({item}:{item:Item}){
 }
 const columns=['sku','name','brand','variant','category','rupees','barcode','batch','stock','expiry','image']
 function row(b:Record<string,string>){
+ if(!b.batch&&!b.stock&&!b.expiry)return products([columns,columns.map(k=>b[k]||'')])[0]
  if(!b.sku||!b.name||!b.brand||!b.variant||!b.category||!(+b.rupees>0)||!b.batch||!/^\d+$/.test(b.stock)||!/^\d{4}-\d\d-\d\d$/.test(b.expiry))throw Error('Check SKU, product, price, batch, stock and YYYY-MM-DD expiry')
  return {...b,price:Math.round(+b.rupees*100),stock:Number(b.stock)}
 }
@@ -51,7 +52,7 @@ function ImageFields({item}:{item:Record<string,string>}){
   },450)
   return ()=>{current=false;clearTimeout(timer)}
  },[draft])
- return <><div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} value={draft[c]||''} onChange={e=>{show(null);set({...draft,[c]:e.target.value})}} required={!['image','barcode'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
+ return <><div className="grid">{columns.map(c=><label key={c}>{c} <input name={c} value={draft[c]||''} onChange={e=>{show(null);set({...draft,[c]:e.target.value})}} required={!['image','barcode','batch','stock','expiry'].includes(c)} type={c==='expiry'?'date':'text'}/></label>)}</div>
  {hint&&<p role="status">{hint}</p>}
  {(draft.image||match)&&<div className="product"><img className="thumb" referrerPolicy="no-referrer" src={draft.image||match?.image} alt="Check product"/>
  {match&&!draft.image&&<div><p>{match.label} · {match.source}</p><button type="button" onClick={()=>set({...draft,image:match.image})}>Use approved image</button></div>}</div>}</>
@@ -94,7 +95,7 @@ export function Stock(){
   if(file)void run(async()=>{
    const list=await preview(file)
    const batches=list.filter(p=>p.stock!==undefined).length
-   if(!confirm('Import '+list.length+' products with automatic photos? Prices are in INR. '+batches+' batch counts will be updated. New items without batches will show as sold out. Confirm you can use the retailer photos.'))return 'Cancelled'
+   if(!confirm('Import '+list.length+' products with automatic photos? Prices are in INR. '+batches+' batch counts will be updated. Products without batches are in stock by default. Manual stock settings are kept. Confirm you can use the retailer photos.'))return 'Cancelled'
    let missing=0
    for(let i=0;i<list.length;i+=6){
     say('Matching photos and saving products · '+i+' of '+list.length)
@@ -105,20 +106,24 @@ export function Stock(){
    return list.length+' products saved · '+missing+' without image URLs. Check thumbnails for unavailable photos.'
   })
  }}/></label></div>
- <p>Upload one file with product_name, brand, category and price in INR. Include title-href for Ulta or Amazon India photos, or an image URL. Stock is optional.</p>
+ <p>Upload one file with product_name, brand, category and price in INR. Include title-href for Ulta or Amazon India photos, or an image URL. Without batch counts, products stay in stock until marked out of stock. Customers can order one per product per order.</p>
  {editing&&<form key={JSON.stringify(editing)} onSubmit={e=>{const data=form(e);void run(async()=>{await api('stock',{rows:[row(data)]});edit(null);return 'Saved'})}}>
  <ImageFields item={editing}/>
- <button disabled={busy}>Save product and batch</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
+ <button disabled={busy}>Save product</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
  <p role="status">{message}</p>
  <label><input type="checkbox" checked={exact} onChange={e=>{scan(e.target.checked);go(0)}}/> Exact barcode lookup</label>
  <input placeholder="Scan barcode or search name, brand, shade, SKU" value={query} onChange={e=>{search(e.target.value);go(0)}}/></section>
  <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>{page+1}<button disabled={rows.length<32} onClick={()=>go(page+1)}>Next</button></nav>
  <div className="grid">{rows.map(p=><section key={p._id}>
  <div className="product"><Thumbnail item={p}/><div><small>{p.brand} / {p._id} {p.barcode&&'· '+p.barcode}</small><h2>{p.name}</h2><span>{p.variant} · {p.category}</span></div></div>
- <div className="row"><b>{money(p.price)}</b><em className={p.stock<=5?'low':''}>{!p.active?'Hidden':p.stock===0?'Sold out':(p.stock<=5?'Low · ':'')+p.stock+' available'}</em></div>
- {!p.lots.length&&<button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||"",image:p.image});window.scrollTo(0,0)}}>Add inventory</button>}
+ <div className="row"><b>{money(p.price)}</b><em className={!p.stock||(p.lots.length>0&&p.stock<=5)?'low':''}>{!p.active?'Hidden':p.stock===0?'Out of stock':!p.lots.length?'In stock':(p.stock<=5?'Low · ':'')+p.stock+' available'}</em></div>
+ <button disabled={busy||(!p.soldOut&&!p.stock)} className="light" onClick={()=>run(async()=>{
+  const result=await api('stock/availability',{sku:p._id,soldOut:!p.soldOut})
+  return p.name+(result.soldOut?' marked out of stock':' returned to normal availability')
+ })}>{p.soldOut?(p.lots.length?'Resume stock tracking':'Mark in stock'):'Mark out of stock'}</button>
+ {!p.lots.length&&<button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||"",image:p.image});window.scrollTo(0,0)}}>Add batch details</button>}
  {p.lots.map(l=><p key={l.id}>{l.id} · {l.qty} units · {l.held} held · {Math.ceil((Date.parse(l.expiry)-Date.now())/86400000)<=30?'⚠ ':''}{l.expiry} <button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||'',batch:l.id,stock:String(l.qty),expiry:l.expiry,image:p.image});window.scrollTo(0,0)}}>Edit</button></p>)}
- <div className="row"><button disabled={busy||!p.active||!p.stock} onClick={()=>{const qty=Number(prompt('Quantity sold at counter','1'));if(qty)void run(async()=>{const r=await api('offline',{sku:p._id,qty});return 'Stock reduced · '+money(r.amount)})}}>Counter sale</button>
+ <div className="row"><button disabled={busy||!p.active||!p.stock||!p.lots.length} onClick={()=>{const qty=Number(prompt('Quantity sold at counter','1'));if(qty)void run(async()=>{const r=await api('offline',{sku:p._id,qty});return 'Stock reduced · '+money(r.amount)})}}>Counter sale</button>
  <button className="light" disabled={busy} onClick={()=>run(async()=>{await api('stock',{rows:[{...p,sku:p._id,active:!p.active,stock:undefined}]});return 'Availability updated'})}>{p.active?'Hide':'Publish'}</button></div></section>)}</div></>
 }
 export function Settings(){
