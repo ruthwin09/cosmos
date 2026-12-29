@@ -41,6 +41,8 @@ void main() {
       await tester.ensureVisible(find.text('Velvet Lip Colour'));
       await tester.tap(find.text('Velvet Lip Colour'));
       await tester.pumpAndSettle();
+      expect(find.text('In stock · Cash on delivery'), findsOneWidget);
+      expect(find.textContaining('5 available'), findsNothing);
       await tester.tap(find.text('Cherry'));
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Add to bag'));

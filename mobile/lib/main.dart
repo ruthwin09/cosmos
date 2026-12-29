@@ -293,9 +293,7 @@ class _Shop extends State<Shop> {
                   Text(
                     p['stock'] == 0
                         ? 'Out of stock'
-                        : p['manualStock'] == true
-                            ? 'In stock · Cash on delivery'
-                            : "${p['stock']} available · Cash on delivery",
+                        : 'In stock · Cash on delivery',
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -319,7 +317,7 @@ class _Shop extends State<Shop> {
                           },
                     child: Text(
                       full
-                          ? 'No more available'
+                          ? (p['stock'] == 0 ? 'Unavailable' : 'Bag limit reached')
                           : "Add to bag   ·   ${money(p['price'])}",
                     ),
                   ),
