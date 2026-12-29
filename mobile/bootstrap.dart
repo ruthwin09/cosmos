@@ -38,7 +38,7 @@ Future<void> main() async {
               .readAsStringSync()
               .replaceFirst(
                 '<application',
-                '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                '<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <application',
               )
               .replaceFirst('android:label="cosmos"', 'android:label="COSMOS"'),
         );
@@ -65,10 +65,16 @@ Future<void> main() async {
       } else {
         final info = File('ios/Runner/Info.plist');
         info.writeAsStringSync(
-          info.readAsStringSync().replaceFirst(
-            '<string>Cosmos</string>',
-            '<string>COSMOS</string>',
-          ),
+          info
+              .readAsStringSync()
+              .replaceFirst(
+                '<dict>',
+                '<dict><key>NSLocationWhenInUseUsageDescription</key><string>Fill your delivery address using your current location.</string>',
+              )
+              .replaceFirst(
+                '<string>Cosmos</string>',
+                '<string>COSMOS</string>',
+              ),
         );
       }
     }

@@ -1,13 +1,20 @@
+import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
+
 import 'launch.dart';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
+
 import 'push.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -143,7 +150,69 @@ class _Shop extends State<Shop> {
     }
   }
 
+  List<RowData> sections = [];
+  String selected = '';
+  String sectionQuery(RowData value) => Uri(
+    queryParameters: {
+      'category': value['category'] as String,
+      'sub': value['sub'] as String? ?? '',
+    },
+  ).query;
+  Future<void> fetchSections() async {
+    try {
+      final data = List<RowData>.from(await api.request('categories'));
+      if (mounted) setState(() => sections = data);
+    } catch (_) {
+      /* The full catalogue remains usable while offline. */
+    }
+  }
+
+  Widget sectionPicker() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      children: [
+        for (final section in <RowData>[
+          {'label': 'All'},
+          ...sections,
+        ])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              showCheckmark: false,
+              selectedColor: rose,
+              label: Text(
+                section['label'],
+                style: TextStyle(
+                  color:
+                      selected ==
+                          (section.containsKey('category')
+                              ? sectionQuery(section)
+                              : '')
+                      ? Colors.white
+                      : ink,
+                ),
+              ),
+              selected:
+                  selected ==
+                  (section.containsKey('category')
+                      ? sectionQuery(section)
+                      : ''),
+              onSelected: (_) {
+                selected = section.containsKey('category')
+                    ? sectionQuery(section)
+                    : '';
+                debounce?.cancel();
+                load();
+              },
+            ),
+          ),
+      ],
+    ),
+  );
   Future<void> load([bool next = false]) async {
+    if (!next && (sections.isEmpty || search.text.isEmpty && selected.isEmpty))
+      unawaited(fetchSections());
     final id = ++version;
     setState(() {
       loading = true;
@@ -154,7 +223,7 @@ class _Shop extends State<Shop> {
       final result = await Future.wait([
         api.request('store'),
         api.request(
-          'products?page=$n&q=${Uri.encodeQueryComponent(search.text.trim())}',
+          'products?page=$n&$selected&q=${Uri.encodeQueryComponent(search.text.trim())}',
         ),
       ]);
       if (!mounted || id != version) return;
@@ -317,7 +386,9 @@ class _Shop extends State<Shop> {
                           },
                     child: Text(
                       full
-                          ? (p['stock'] == 0 ? 'Unavailable' : 'Bag limit reached')
+                          ? (p['stock'] == 0
+                                ? 'Unavailable'
+                                : 'Bag limit reached')
                           : "Add to bag   ·   ${money(p['price'])}",
                     ),
                   ),
@@ -585,7 +656,9 @@ class _Shop extends State<Shop> {
                     ),
                   ),
                 ),
-                if (search.text.isEmpty && !savedOnly) campaign(),
+                if (sections.isNotEmpty) sectionPicker(),
+                if (search.text.isEmpty && !savedOnly && selected.isEmpty)
+                  campaign(),
                 Row(
                   children: [
                     Expanded(
@@ -688,9 +761,8 @@ class _Shop extends State<Shop> {
     ).join();
     final challenge = sha256.convert(utf8.encode(verifier)).toString();
     const scheme = 'com.cosmosshop.cosmos';
-    final url = Uri.parse(
-      StoreApi.base,
-    ).replace(path: '/customer.html', fragment: challenge);
+    final url = Uri.parse(StoreApi.base)
+        .replace(path: '/customer.html', fragment: challenge);
     if (url.scheme != 'https')
       throw Exception('Google sign-in requires a secure store connection.');
     try {
@@ -802,14 +874,79 @@ class _Shop extends State<Shop> {
     if (!ids.remove(p['_id'])) ids.add(p['_id']);
     user = await api.request('me', {'saved': ids}, 'PUT');
   });
+  bool locationAsked = false;
+  String locationHint = '';
+  Future<void> locate() async {
+    locationAsked = true;
+    await run(() async {
+      setState(() => locationHint = 'Finding your delivery address…');
+      try {
+        if (!await Geolocator.isLocationServiceEnabled()) {
+          throw Exception(
+            'Turn on location services or enter your address below.',
+          );
+        }
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied)
+          permission = await Geolocator.requestPermission();
+        if (permission != LocationPermission.always &&
+            permission != LocationPermission.whileInUse) {
+          throw Exception(
+            'Allow location in Settings or enter your address below.',
+          );
+        }
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 15),
+          ),
+        );
+        final places = await placemarkFromCoordinates(
+          position.latitude,
+          position.longitude,
+        ).timeout(const Duration(seconds: 10));
+        if (!mounted) return;
+        final place = places.first;
+        final line =
+            [
+                  place.street,
+                  place.subLocality,
+                  place.locality,
+                  place.administrativeArea,
+                ]
+                .whereType<String>()
+                .map((v) => v.trim())
+                .where((v) => v.isNotEmpty)
+                .toSet()
+                .join(', ');
+        if (line.isEmpty) throw StateError('No street');
+        street.text = line;
+        pin.text = place.postalCode?.trim() ?? '';
+        locationHint =
+            'Check the PIN and add your house or flat number before ordering.';
+      } catch (e) {
+        locationHint = e.toString().startsWith('Exception: ')
+            ? message(e)
+            : 'Could not locate your address. Enter it below or retry.';
+      }
+    });
+  }
+
   Widget address() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       title('Deliver to'),
+      OutlinedButton.icon(
+        onPressed: busy ? null : locate,
+        icon: const Icon(Icons.my_location),
+        label: const Text('Use current location'),
+      ),
+      if (locationHint.isNotEmpty) Text(locationHint),
       for (final a in user['addresses'])
         ActionChip(
           label: Text(a['street'], overflow: TextOverflow.ellipsis),
           onPressed: () {
+            setState(() => locationHint = '');
             street.text = a['street'];
             pin.text = a['pin'];
           },
@@ -837,6 +974,21 @@ class _Shop extends State<Shop> {
     ],
   );
   Widget bag() {
+    if (!locationAsked &&
+        user.isNotEmpty &&
+        cart.isNotEmpty &&
+        street.text.isEmpty &&
+        !busy) {
+      locationAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            tab == 1 &&
+            user.isNotEmpty &&
+            street.text.isEmpty &&
+            !busy)
+          locate();
+      });
+    }
     final sum = cart.values.fold<int>(
       0,
       (s, p) => s + (p['price'] as int) * (p['qty'] as int),
@@ -1030,6 +1182,8 @@ class _Shop extends State<Shop> {
           cart.clear();
           key = '';
           savedOnly = false;
+          locationAsked = false;
+          locationHint = '';
           for (final c in [name, street, pin, note, phone, password]) {
             c.clear();
           }

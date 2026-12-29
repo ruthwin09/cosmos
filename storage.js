@@ -9,6 +9,7 @@ export function memory(){
    const undo=[]
    const table=t=>{if(!tables.has(t))tables.set(t,new Map());return tables.get(t)}
    try{return await fn({
+    categories:admin=>[...table('items').values()].filter(p=>admin||p.active).map(p=>({category:p.category,variant:p.variant.split(' · ')[0]})),
     get:(t,id)=>structuredClone(table(t).get(id)),
     put:(t,row)=>{const m=table(t),k=row._id,old=m.get(k)
      undo.push(()=>old?m.set(k,old):m.delete(k))
@@ -38,6 +39,11 @@ export async function atlas(uri){
   await db.collection(name).createIndex(keys,keys.barcode?{unique:true,sparse:true}:{})
  }
  return fn=>mongoose.connection.transaction(session=>fn({
+  categories:admin=>db.collection('items').aggregate([
+   {$match:admin?{}:{active:true}},
+   {$group:{_id:{category:'$category',variant:{$arrayElemAt:[{$split:['$variant',' · ']},0]}}}},
+   {$replaceRoot:{newRoot:'$_id'}}
+  ],{session}).toArray(),
   get:(t,_id)=>db.collection(t).findOne({_id},{session}),
   put:(t,row)=>db.collection(t).replaceOne({_id:row._id},row,{upsert:true,session}),
   list:(t,filter={},limit=50,skip=0)=>db.collection(t).find(filter,{session}).sort({_id:1}).skip(skip).limit(limit).toArray()

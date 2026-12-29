@@ -58,15 +58,17 @@ function ImageFields({item}:{item:Record<string,string>}){
  {match&&!draft.image&&<div><p>{match.label} · {match.source}</p><button type="button" onClick={()=>set({...draft,image:match.image})}>Use approved image</button></div>}</div>}</>
 }
 export function Stock(){
+ const [options,setOptions]=useState<{category:string,sub?:string,label:string}[]>([]),[filter,select]=useState('')
  const [exact,scan]=useState(false)
  const [rows,setRows]=useState<Item[]>([]),[query,search]=useState(''),[page,go]=useState(0)
  const [message,say]=useState(''),[busy,lock]=useState(false),[version,reload]=useState(0)
+ useEffect(()=>{api('stock/categories').then(setOptions).catch(e=>say(e.message))},[version])
  const [editing,edit]=useState<Record<string,string>|null>(null)
  useEffect(()=>{
   let active=true
-  const timer=setTimeout(()=>api('stock?page='+page+(exact?'&barcode=':'&q=')+encodeURIComponent(query.trim())).then(r=>{if(active)setRows(r)}).catch(e=>say(e.message)),250)
+  const timer=setTimeout(()=>api('stock?page='+page+'&'+filter+(exact?'&barcode=':'&q=')+encodeURIComponent(query.trim())).then(r=>{if(active)setRows(r)}).catch(e=>say(e.message)),250)
   return ()=>{active=false;clearTimeout(timer)}
- },[query,page,version,exact])
+ },[query,page,version,exact,filter])
  async function run(fn:()=>Promise<string>){
   lock(true);say('')
   try{say(await fn())}catch(e){say((e as Error).message)}finally{lock(false);reload(v=>v+1)}
@@ -111,6 +113,10 @@ export function Stock(){
  <ImageFields item={editing}/>
  <button disabled={busy}>Save product</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
  <p role="status">{message}</p>
+ <label>Category<select value={filter} onChange={e=>{select(e.target.value);go(0)}}>
+ <option value="">All categories</option>
+ {options.map(o=>{const key=new URLSearchParams({category:o.category,sub:o.sub||''}).toString();return <option key={key} value={key}>{o.label}</option>})}
+ </select></label>
  <label><input type="checkbox" checked={exact} onChange={e=>{scan(e.target.checked);go(0)}}/> Exact barcode lookup</label>
  <input placeholder="Scan barcode or search name, brand, shade, SKU" value={query} onChange={e=>{search(e.target.value);go(0)}}/></section>
  <nav><button disabled={!page} onClick={()=>go(page-1)}>Previous</button>{page+1}<button disabled={rows.length<32} onClick={()=>go(page+1)}>Next</button></nav>

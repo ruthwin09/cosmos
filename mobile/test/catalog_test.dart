@@ -9,6 +9,10 @@ class Fixture extends shop.StoreApi {
     shop.RowData? body,
     String? method,
   ]) async {
+    if (path == 'categories')
+      return [
+        {'category': 'Lips', 'label': 'Lips'},
+      ];
     if (path == 'store') return {'open': true, 'minutes': 30, 'fee': 2500};
     return [
       for (final shade in ['Rosewood', 'Cherry'])
@@ -36,6 +40,7 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(home: shop.Shop(source: Fixture())));
       await tester.pumpAndSettle();
+      expect(find.text('Lips'), findsWidgets);
       expect(find.text('Velvet Lip Colour'), findsOneWidget);
       expect(find.byType(Image), findsWidgets);
       await tester.ensureVisible(find.text('Velvet Lip Colour'));

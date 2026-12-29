@@ -46,9 +46,26 @@ export function allocate(item,qty,offline=false){
  }
  return parts
 }
+const labels={bodywash:'Body Wash',perfume:'Perfume',sunscreen:'Sunscreen',moisturizer:'Moisturizer'}
+export async function categories(db,admin){
+ const choices=new Map()
+ for(const {category,variant} of await db.categories(admin)){
+  const label=category.replace(/\b\w/g,c=>c.toUpperCase())
+  choices.set(category,{category,label})
+  const sub=variant.toLowerCase()
+  if(Object.hasOwn(labels,sub)&&sub!==category.toLowerCase()){
+   choices.set(category+'\0'+sub,{category,sub,label:label+' / '+labels[sub]})
+  }
+ }
+ return [...choices.values()].sort((a,b)=>a.label.localeCompare(b.label))
+}
 export async function catalogue(db,q,admin){
  const filter=admin?{}:{active:true}
  if(q.category)filter.category=clean(q.category)
+ if(q.sub){
+  check(typeof q.sub==='string'&&Object.hasOwn(labels,q.sub),'Invalid subcategory')
+  filter.variant=new RegExp('^'+q.sub+'( · |$)','i')
+ }
  if(q.barcode)filter.barcode=clean(q.barcode)
  if(q.q)filter.search=new RegExp(clean(q.q,50).toLowerCase().replace(/[^a-z0-9 ]/g,'\\$&'))
  const rows=await db.list('items',filter,admin&&q.export==='1'?500:32,number(Number(q.page||0))*(admin&&q.export==='1'?500:32))

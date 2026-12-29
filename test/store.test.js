@@ -182,3 +182,14 @@ test('single-file product photos use exact retailer identifiers and tolerate mis
  await tx(db=>db.put('items',{_id:'ULTA-2228207',image}))
  assert.deepEqual(await resolvePhotos(tx,[{sku:'ULTA-2228207'},{sku:'ULTA-2228208',image}]),['',''])
 })
+
+test('categories span pages and omit hidden items from customer filters', async()=>{
+ const {categories}=await import('../catalog.js')
+ const tx=memory()
+ await tx(async db=>{
+  for(let i=0;i<35;i++)await saveItem(db,{sku:'TEST'+i,name:'Item',variant:i===33?'perfume · 50':'bodywash · 100',brand:'Brand',price:100,category:i===34?'Hidden':'body',active:i!==34},'admin')
+  assert.equal((await categories(db,false)).length,3)
+  assert.ok((await categories(db,true)).some(c=>c.category==='Hidden'))
+  assert.equal((await catalogue(db,{category:'body',sub:'perfume'},false))[0]._id,'TEST33')
+ })
+})

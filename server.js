@@ -11,7 +11,7 @@ import {createServer} from 'node:http'
 import {Server} from 'socket.io'
 import {pathToFileURL} from 'node:url'
 import {atlas,memory} from './storage.js'
-import {check,clean,number,saveItem,catalogue,allocate,movement} from './catalog.js'
+import {check,clean,number,saveItem,categories,catalogue,allocate,movement} from './catalog.js'
 import {checkout,settings,transition,visible} from './orders.js'
 import {register,login,session,logout,profile} from './auth.js'
 import {seed} from './demo.js'
@@ -61,6 +61,8 @@ export function api(tx){
   const row={_id:'store',open:b.open===true,areas:b.areas,fee:number(b.fee),minimum:number(b.minimum),minutes:number(b.minutes,1,1440),phone:clean(b.phone,15)}
   await db.put('settings',row);return row
  }))
+ route('get','/api/categories',null,()=>tx(db=>categories(db,false)))
+ route('get','/api/stock/categories','store',()=>tx(db=>categories(db,true)))
  route('get','/api/products',null,(_,u,q)=>tx(db=>catalogue(db,q,false)))
  route('get','/api/stock','store',(_,u,q)=>tx(db=>catalogue(db,q,true)))
  route('post','/api/photos/match','store',b=>suggest(tx,b))
