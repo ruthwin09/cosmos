@@ -1,3 +1,7 @@
+import 'package:crypto/crypto.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter/services.dart';
 import 'push.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -101,6 +105,7 @@ class _Shop extends State<Shop> {
   @override
   void initState() {
     super.initState();
+    if (widget.source == null) unawaited(restore());
     load();
     poll = Timer.periodic(const Duration(seconds: 12), (_) {
       if (tab == 2 && user.isNotEmpty && !busy) track();
@@ -654,10 +659,121 @@ class _Shop extends State<Shop> {
       child: Text(label),
     ),
   );
+  static const vault = FlutterSecureStorage();
+  Future<void> restore() async {
+    try {
+      final token = await vault.read(key: 'session');
+      if (token == null || !mounted || busy || user.isNotEmpty) return;
+      final probe = StoreApi()..token = token;
+      try {
+        final profile = await probe.request('me');
+        if (mounted && !busy && user.isEmpty) {
+          await signedIn({'token': token, 'user': profile}, persist: false);
+          if (mounted) setState(() {});
+        }
+      } finally {
+        probe.client.close();
+      }
+    } catch (_) {
+      /* Signed out or offline. Manual sign-in remains available. */
+    }
+  }
+
+  Future<void> googleLogin() async {
+    final random = Random.secure();
+    final verifier = List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final challenge = sha256.convert(utf8.encode(verifier)).toString();
+    const scheme = 'com.cosmosshop.cosmos';
+    final url = Uri.parse(
+      StoreApi.base,
+    ).replace(path: '/customer.html', fragment: challenge);
+    if (url.scheme != 'https')
+      throw Exception('Google sign-in requires a secure store connection.');
+    try {
+      final callback = Uri.parse(
+        await FlutterWebAuth2.authenticate(
+          url: url.toString(),
+          callbackUrlScheme: scheme,
+        ),
+      );
+      final code = callback.queryParameters['code'];
+      if (callback.scheme != scheme || callback.host != 'login' || code == null)
+        throw Exception('Please try Google sign-in again.');
+      await signedIn(
+        await api.request('auth/customer/exchange', {
+          'verifier': verifier,
+          'code': code,
+        }),
+      );
+    } on PlatformException catch (e) {
+      if (e.code != 'CANCELED')
+        throw Exception('Unable to open Google. Try phone sign-in.');
+    }
+  }
+
+  Future<void> signedIn(RowData r, {bool persist = true}) async {
+    if (r['user']['role'] != 'customer')
+      throw Exception('Please use the staff dashboard.');
+    if (!mounted) return;
+    api.token = r['token'];
+    if (persist) {
+      try {
+        await vault.write(key: 'session', value: api.token);
+      } catch (_) {
+        issue = 'Sign in again when you reopen the app.';
+      }
+    }
+    if (!mounted) return;
+    user = r['user'];
+    unawaited(
+      alerts.start(
+        (token) async {
+          await api.request('devices', {'token': token});
+        },
+        () {
+          if (!mounted) return;
+          unawaited(track());
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Your order has been updated.')),
+          );
+        },
+        () {
+          if (mounted)
+            setState(
+              () => issue =
+                  'Push notifications unavailable. Check Orders for updates.',
+            );
+        },
+      ),
+    );
+    password.clear();
+    name.text = user['name'];
+    phone.text = user['phone'] ?? '';
+    if (user['addresses'].isNotEmpty) {
+      final a = user['addresses'][0];
+      street.text = a['street'];
+      pin.text = a['pin'];
+    }
+    if (tab == 2) await track();
+  }
+
   Widget login() => ListView(
     children: [
       campaign(),
       title(signup ? 'Create your account' : 'Welcome back'),
+      OutlinedButton.icon(
+        onPressed: busy ? null : () => run(googleLogin),
+        icon: const Icon(Icons.account_circle_outlined),
+        label: const Text('Continue with Google'),
+        style: OutlinedButton.styleFrom(minimumSize: const Size(44, 50)),
+      ),
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(child: Text('or use your mobile number')),
+      ),
       if (signup) field(name, 'Full name'),
       field(phone, 'Mobile number', numeric: true),
       field(password, 'Password · 8+ characters', secret: true),
@@ -672,39 +788,7 @@ class _Shop extends State<Shop> {
           signup = false;
         }
         final r = await api.request('auth/login', b);
-        if (r['user']['role'] != 'customer')
-          throw Exception('Please use the staff dashboard.');
-        api.token = r['token'];
-        user = r['user'];
-        unawaited(
-          alerts.start(
-            (token) async {
-              await api.request('devices', {'token': token});
-            },
-            () {
-              if (!mounted) return;
-              unawaited(track());
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Your order has been updated.')),
-              );
-            },
-            () {
-              if (mounted)
-                setState(
-                  () => issue =
-                      'Push notifications unavailable. Check Orders for updates.',
-                );
-            },
-          ),
-        );
-        password.clear();
-        name.text = user['name'];
-        if (user['addresses'].isNotEmpty) {
-          final a = user['addresses'][0];
-          street.text = a['street'];
-          pin.text = a['pin'];
-        }
-        if (tab == 2) await track();
+        await signedIn(r);
       }),
       TextButton(
         onPressed: () => setState(() => signup = !signup),
@@ -819,6 +903,7 @@ class _Shop extends State<Shop> {
             })
           else ...[
             address(),
+            field(phone, 'Delivery mobile number', numeric: true),
             field(note, 'Delivery instructions (optional)'),
             Text("Pay ${money(sum + fee)} in cash when your order arrives."),
             button('Place COD order', () async {
@@ -833,7 +918,7 @@ class _Shop extends State<Shop> {
                   'street': street.text,
                   'pin': pin.text,
                   'note': note.text,
-                  'phone': user['phone'],
+                  'phone': phone.text.trim(),
                 },
                 'items': cart.values
                     .map(
@@ -922,7 +1007,7 @@ class _Shop extends State<Shop> {
   Widget account() => ListView(
     children: [
       title(user['name']),
-      Text(user['phone']),
+      Text(user['email'] ?? user['phone'] ?? ''),
       address(),
       if ((store['phone'] ?? '').isNotEmpty)
         button('Call store', () async {
@@ -932,6 +1017,11 @@ class _Shop extends State<Shop> {
         try {
           await api.request('logout', {});
         } finally {
+          try {
+            await vault.delete(key: 'session');
+          } catch (_) {
+            issue = 'Could not clear saved sign-in.';
+          }
           alerts.stop();
           api.token = null;
           user = {};

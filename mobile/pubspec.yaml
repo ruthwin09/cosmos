@@ -1,12 +1,15 @@
 name: cosmos
 description: COSMOS single-store cosmetics delivery
 publish_to: none
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: '>=3.10.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
+  crypto: ^3.0.6
+  flutter_web_auth_2: ^5.0.0
+  flutter_secure_storage: ^10.0.0
   firebase_core: ^4.0.0
   firebase_messaging: ^16.0.0
   url_launcher: ^6.3.2
