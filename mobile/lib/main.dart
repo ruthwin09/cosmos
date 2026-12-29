@@ -1552,9 +1552,12 @@ class _Shop extends State<Shop> {
       border: dark ? null : Border.all(color: const Color(0xfff0e2e7)),
       borderRadius: BorderRadius.circular(22),
     ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
     ),
   );
   Widget shortcut(
