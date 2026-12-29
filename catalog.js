@@ -11,7 +11,7 @@ export async function saveItem(db,input,actor){
  check(/^[A-Z0-9_-]+$/.test(sku),'Invalid SKU')
  const prior=await db.get('items',sku)
  const {name,brand,category,variant,price,stock,expiry,batch,image,barcode,active}=input
- const row={_id:sku,name:clean(name),brand:clean(brand),category:clean(category),variant:clean(variant),price:number(price,1),active:active??prior?.active??true,lots:prior?.lots||[],image:image||prior?.image||''}
+ const row={_id:sku,name:clean(name,400),brand:clean(brand),category:clean(category),variant:clean(variant),price:number(price,1),active:active??prior?.active??true,lots:prior?.lots||[],image:image||prior?.image||''}
  check(typeof row.active==='boolean'&&(!row.image||/^https:\/\//.test(clean(row.image,1000))),'Invalid image URL or availability')
  if(barcode||prior?.barcode){
   row.barcode=clean(barcode||prior.barcode,64)

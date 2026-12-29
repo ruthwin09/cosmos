@@ -10,14 +10,9 @@
 
 ## Match photographs
 
-In Inventory, import an authorised supplier CSV before importing products. Required headings are shown below. Keep barcodes as text, including leading zeroes. Provide a separate row for each shade and size.
+In Inventory, choose **Import products and photos**. Use a single CSV or XLSX with product_name, brand, category, price (INR), and title-href. The existing stock template also works. Use a stable SKU for each variant if available. Include batch, stock and expiry (YYYY-MM-DD) together or omit all three to preserve current inventory. New products without lots are listed as sold out. Reuse the same SKU or retailer link on future updates.
 
-```csv
-brand,name,variant,barcode,image
-Example,Matte Lipstick,Rose 4g,0000000000001,https://example.org/rose.jpg
-```
-
-Use actual HTTPS product images. The example URL is a placeholder. Uploaded supplier images are treated as approved. On a stock import, missing images reuse an existing SKU image or an approved matching brand, name and variant. Do not reuse SKU codes for different products.
+A supplied HTTPS image or image_url takes priority. Otherwise COSMOS keeps saved photos, checks local matches and uses Ulta SKU image URLs or looks for the main Amazon India image by ASIN. Retailer availability and usage rights vary. Verify permission before importing. Check thumbnails before adding stock. If a link is unavailable, supply a corrected image URL in the same sheet and reimport. Only the retailer product identifier is needed for external photo requests.
 
 Individual listing suggests a photo as you enter details. Check the packaging and select Use approved image. Optionally set BEAUTY_FACTS_CONTACT in Render to a business contact for Open Beauty Facts barcode lookups. This sends the barcode to their API. Check coverage, image rights, attribution and uptime before using an external image. Remote matches are suggestions only. Store photos on a trusted HTTPS image host. Products without a valid photo may display a placeholder.
 

@@ -32,7 +32,7 @@ export async function importPhotos(db,rows){
  for(const b of rows){
   const image=clean(b.image,1000)
   check(/^https:\/\//.test(image),'HTTPS image required')
-  await remember(db,{brand:clean(b.brand),name:clean(b.name),variant:clean(b.variant),barcode:b.barcode?clean(b.barcode,64):'',image})
+  await remember(db,{brand:clean(b.brand),name:clean(b.name,400),variant:clean(b.variant),barcode:b.barcode?clean(b.barcode,64):'',image})
  }
  return {count:rows.length}
 }

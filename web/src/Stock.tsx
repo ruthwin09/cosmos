@@ -1,3 +1,4 @@
+import {products} from './products'
 import {useEffect,useState} from 'react'
 import {api,form,money} from './client'
 type Lot={id:string,expiry:string,qty:number,held:number}
@@ -20,8 +21,9 @@ async function preview(file:File){
  if(file.name.toLowerCase().endsWith('.xlsx')){
   const {Workbook}=await import('exceljs')
   const book=new Workbook()
-  await book.xlsx.load(await file.arrayBuffer())
-  book.worksheets[0].eachRow(r=>table.push(columns.map((_,i)=>{
+  const {readableWorkbook}=await import('./workbook')
+  await book.xlsx.load(await readableWorkbook(await file.arrayBuffer()))
+  book.worksheets[0].eachRow(r=>table.push(Array.from({length:book.worksheets[0].getRow(1).cellCount},(_,i)=>{
    const cell=r.getCell(i+1)
    return cell.value instanceof Date?cell.value.toISOString().slice(0,10):cell.text.trim()
   })))
@@ -31,16 +33,7 @@ async function preview(file:File){
   if(parsed.errors.length)throw Error(parsed.errors[0].message)
   table=parsed.data
  }
- const [header,...lines]=table
- if(header?.join(',')!==columns.join(','))throw Error('Use the exact template header')
- const seen=new Set()
- return lines.map((values,i)=>{
-  const key=values[0]?.toUpperCase().trim()
-  if(values.length!==columns.length||seen.has(key))throw Error('Duplicate SKU or incorrect column count on row '+(i+2))
-  seen.add(key)
-  try{return row(Object.fromEntries(columns.map((c,j)=>[c,values[j].trim()])))}
-  catch(e){throw Error('Row '+(i+2)+': '+(e as Error).message)}
- })
+ return products(table)
 }
 function ImageFields({item}:{item:Record<string,string>}){
  const [draft,set]=useState(item),[match,show]=useState<{image:string,label:string,source:string}|null>(null)
@@ -79,23 +72,13 @@ export function Stock(){
  }
  return <><section><div className="row"><button onClick={()=>edit({})}>+ New SKU</button>
  <a download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
- <label>Approved supplier photos (CSV)<input type="file" accept=".csv" disabled={busy} onChange={e=>{
-  const file=e.target.files?.[0];e.target.value=''
-  if(file)void run(async()=>{
-   const {default:csv}=await import('papaparse')
-   const parsed=csv.parse(await file.text(),{header:true,skipEmptyLines:true})
-   if(parsed.errors.length)throw Error(parsed.errors[0].message)
-   if(!confirm('Add '+parsed.data.length+' approved photos for automatic matching?'))return 'Cancelled'
-   for(let i=0;i<parsed.data.length;i+=100)await api('photos/import',{rows:parsed.data.slice(i,i+100)})
-   return 'Photos ready for matching'
-  })
- }}/></label>
+
  <button disabled={busy} className="light" onClick={()=>run(async()=>{
   const {default:csv}=await import('papaparse')
   const records=[]
   for(let i=0;;i++){
    const batch:Item[]=await api('stock?export=1&page='+i)
-   for(const p of batch)for(const lot of p.lots)records.push([p._id,p.name,p.brand,p.variant,p.category,p.price/100,p.barcode||'',lot.id,lot.qty,lot.expiry,p.image,lot.held,p.active])
+   for(const p of batch)for(const lot of p.lots.length?p.lots:[{id:"",qty:"",expiry:"",held:""}])records.push([p._id,p.name,p.brand,p.variant,p.category,p.price/100,p.barcode||'',lot.id,lot.qty,lot.expiry,p.image,lot.held,p.active])
    say('Exporting '+records.length+' batches')
    if(batch.length<500)break
   }
@@ -106,18 +89,23 @@ export function Stock(){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   return records.length+' batches exported'
  })}>Export stock</button>
- <label>Import CSV / Excel<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{
+ <label>Import products and photos (.csv or .xlsx)<input type="file" accept=".csv,.xlsx" disabled={busy} onChange={e=>{
   const file=e.target.files?.[0];e.target.value=''
   if(file)void run(async()=>{
    const list=await preview(file)
-   if(!list.length||!confirm('Replace batch counts for '+list.length+' SKUs? First row: '+JSON.stringify(list[0])))return 'Cancelled'
-   for(let i=0;i<list.length;i+=100){
-    say('Imported '+i+' of '+list.length)
-    try{await api('stock',{rows:list.slice(i,i+100)})}catch(e){throw Error(i+' rows confirmed. Check next batch. '+(e as Error).message)}
+   const batches=list.filter(p=>p.stock!==undefined).length
+   if(!confirm('Import '+list.length+' products with automatic photos? Prices are in INR. '+batches+' batch counts will be updated. New items without batches will show as sold out. Confirm you can use the retailer photos.'))return 'Cancelled'
+   let missing=0
+   for(let i=0;i<list.length;i+=6){
+    say('Matching photos and saving products · '+i+' of '+list.length)
+    try{missing+=(await api('stock',{autoPhotos:true,rows:list.slice(i,i+6)})).missing}
+    catch(e){throw Error(i+' rows confirmed. Check next batch. '+(e as Error).message)}
    }
-   return list.length+' SKUs saved'
+   search('');go(0)
+   return list.length+' products saved · '+missing+' without image URLs. Check thumbnails for unavailable photos.'
   })
  }}/></label></div>
+ <p>Upload one file with product_name, brand, category and price in INR. Include title-href for Ulta or Amazon India photos, or an image URL. Stock is optional.</p>
  {editing&&<form key={JSON.stringify(editing)} onSubmit={e=>{const data=form(e);void run(async()=>{await api('stock',{rows:[row(data)]});edit(null);return 'Saved'})}}>
  <ImageFields item={editing}/>
  <button disabled={busy}>Save product and batch</button><button type="button" className="light" onClick={()=>edit(null)}>Close</button></form>}
@@ -128,6 +116,7 @@ export function Stock(){
  <div className="grid">{rows.map(p=><section key={p._id}>
  <div className="product"><Thumbnail item={p}/><div><small>{p.brand} / {p._id} {p.barcode&&'· '+p.barcode}</small><h2>{p.name}</h2><span>{p.variant} · {p.category}</span></div></div>
  <div className="row"><b>{money(p.price)}</b><em className={p.stock<=5?'low':''}>{!p.active?'Hidden':p.stock===0?'Sold out':(p.stock<=5?'Low · ':'')+p.stock+' available'}</em></div>
+ {!p.lots.length&&<button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||"",image:p.image});window.scrollTo(0,0)}}>Add inventory</button>}
  {p.lots.map(l=><p key={l.id}>{l.id} · {l.qty} units · {l.held} held · {Math.ceil((Date.parse(l.expiry)-Date.now())/86400000)<=30?'⚠ ':''}{l.expiry} <button className="light" onClick={()=>{edit({sku:p._id,name:p.name,brand:p.brand,category:p.category,variant:p.variant,rupees:String(p.price/100),barcode:p.barcode||'',batch:l.id,stock:String(l.qty),expiry:l.expiry,image:p.image});window.scrollTo(0,0)}}>Edit</button></p>)}
  <div className="row"><button disabled={busy||!p.active||!p.stock} onClick={()=>{const qty=Number(prompt('Quantity sold at counter','1'));if(qty)void run(async()=>{const r=await api('offline',{sku:p._id,qty});return 'Stock reduced · '+money(r.amount)})}}>Counter sale</button>
  <button className="light" disabled={busy} onClick={()=>run(async()=>{await api('stock',{rows:[{...p,sku:p._id,active:!p.active,stock:undefined}]});return 'Availability updated'})}>{p.active?'Hide':'Publish'}</button></div></section>)}</div></>

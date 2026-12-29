@@ -149,3 +149,19 @@ test('Google customers are isolated from staff, with one-use device-bound codes'
  const again=await exchange({...grant(claims,nonce),verifier})
  assert.equal(again.user._id,user._id)
 })
+
+test('single-file product photos use exact retailer identifiers and tolerate missing results',async()=>{
+ const {retailerImage,resolvePhotos}=await import('../retailer.js')
+ const tx=memory()
+ const image='https://m.media-amazon.com/images/I/test.jpg'
+ const photo=await retailerImage('AMZ-IN-B09N3DHTZ1',async url=>{
+  assert.equal(url,'https://www.amazon.in/dp/B09N3DHTZ1')
+  return new Response('<img id="landingImage" data-old-hires="'+image+'">')
+ })
+ assert.equal(photo,image)
+ assert.equal(await retailerImage('AMZ-IN-B09N3DHTZ1',async()=>new Response('',{status:503})),'')
+ assert.equal(await retailerImage('ULTA-2228207'),'https://media.ulta.com/i/ulta/2228207?w=640&h=640&fmt=jpg')
+ assert.equal(await retailerImage('AMZ-IN-B09N3DHTZ1/../other'),'')
+ await tx(db=>db.put('items',{_id:'ULTA-2228207',image}))
+ assert.deepEqual(await resolvePhotos(tx,[{sku:'ULTA-2228207'},{sku:'ULTA-2228208',image}]),['',''])
+})
