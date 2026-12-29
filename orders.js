@@ -31,7 +31,7 @@ export async function checkout(db,u,b){
   seen.add(p?._id)
   const parts=allocate(p,line.qty)
   check(line.price===p.price,'Price changed. Refresh your basket.',409)
-  items.push({sku:p._id,name:p.name,variant:p.variant,price:p.price,qty:line.qty,parts})
+  items.push({sku:p._id,image:p.image||"",brand:p.brand,name:p.name,variant:p.variant,price:p.price,qty:line.qty,parts})
   subtotal+=line.qty*p.price
   await db.put('items',p)
  }

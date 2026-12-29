@@ -1,3 +1,5 @@
+import 'rider.dart';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 
@@ -541,7 +543,7 @@ class _Shop extends State<Shop> {
     'Berry': 0xff851934,
     'Coral': 0xffda5147,
   };
-  Widget art(RowData p, {BoxFit fit = BoxFit.cover}) {
+  Widget art(RowData p, {BoxFit fit = BoxFit.cover, int pixels = 640}) {
     final file = p['brand'] == 'COSMOS' ? pictures[p['name']] : null;
     final remote = p['image'] as String? ?? '';
     Widget fallback() => file == null
@@ -557,7 +559,7 @@ class _Shop extends State<Shop> {
         : Image.network(
             remote,
             fit: fit,
-            cacheWidth: 640,
+            cacheWidth: pixels,
             semanticLabel: p['name'],
             errorBuilder: (_, e, s) => fallback(),
           );
@@ -599,7 +601,7 @@ class _Shop extends State<Shop> {
                         aspectRatio: 1,
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(20),
-                          child: art(p),
+                          child: art(p, fit: BoxFit.contain),
                         ),
                       ),
                     ),
@@ -781,7 +783,13 @@ class _Shop extends State<Shop> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      art(p, fit: BoxFit.contain),
+                      Center(
+                        child: SizedBox.square(
+                          key: ValueKey('thumb-${p['_id']}'),
+                          dimension: 88,
+                          child: art(p, fit: BoxFit.contain, pixels: 264),
+                        ),
+                      ),
                       if (user.isNotEmpty)
                         Positioned(
                           right: 6,
@@ -984,10 +992,10 @@ class _Shop extends State<Shop> {
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: count.toInt(),
               mainAxisExtent:
-                  min(tileWidth, 152.0) +
-                  160 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                  min(tileWidth, 96.0) +
+                  154 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
               crossAxisSpacing: 14,
-              mainAxisSpacing: 18,
+              mainAxisSpacing: 12,
             ),
             itemCount: cards.length,
             itemBuilder: (ctx, i) => productTile(cards[i]),
@@ -1482,6 +1490,46 @@ class _Shop extends State<Shop> {
     }
   }
 
+  Widget orderProduct(RowData line) {
+    final match = products.where((p) => p['_id'] == line['sku']).firstOrNull;
+    final product = <String, dynamic>{...?match, ...line};
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: SizedBox.square(
+              dimension: 48,
+              child: art(product, fit: BoxFit.contain, pixels: 144),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  line['name'],
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  "${line['qty']} × ${line['variant']}",
+                  style: const TextStyle(color: Colors.black54, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget history() => RefreshIndicator(
     onRefresh: track,
     child: ListView(
@@ -1500,8 +1548,9 @@ class _Shop extends State<Shop> {
                   Text(o['_id']),
                   title(o['status']),
                   Text("COD · ${money(o['total'])} · ${o['cash']}"),
-                  for (final p in o['items'])
-                    Text("${p['qty']} × ${p['name']} · ${p['variant']}"),
+                  if (o['status'] == 'Delivered')
+                    panel([RiderRoute(status: 'Delivered')], dark: true),
+                  for (final p in o['items']) orderProduct(p),
                   const Divider(),
                   for (final h in o['history'])
                     Text(
@@ -1857,11 +1906,7 @@ class _Shop extends State<Shop> {
                 ),
               ),
               const SizedBox(height: 12),
-              LinearProgressIndicator(
-                value: (stages.indexOf(o['status']) + 1) / stages.length,
-                color: const Color(0xffffcfb8),
-                backgroundColor: Colors.white24,
-              ),
+              RiderRoute(key: ValueKey(o['_id']), status: o['status']),
               const SizedBox(height: 12),
               Text(
                 "${o['address']['street']} · ${o['address']['pin']}",
@@ -1882,7 +1927,7 @@ class _Shop extends State<Shop> {
                 o['_id'],
                 style: const TextStyle(fontSize: 11, color: Colors.black54),
               ),
-              for (final p in o['items']) Text("${p['qty']} × ${p['name']}"),
+              for (final p in o['items']) orderProduct(p),
               if (o['otp'] != null) ...[
                 title("Delivery code  ${o['otp']}"),
                 const Text('Share only when receiving your items.'),

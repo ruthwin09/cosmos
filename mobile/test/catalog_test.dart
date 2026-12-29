@@ -1,3 +1,4 @@
+import 'package:cosmos/rider.dart';
 import 'package:cosmos/main.dart' as shop;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,7 +29,14 @@ class Fixture extends shop.StoreApi {
           '_id': 'COS-100',
           'status': 'On the way',
           'total': 25000,
-          'items': [],
+          'items': [
+            <String, dynamic>{
+              'name': 'Velvet Lip Colour',
+              'sku': 'Cherry',
+              'variant': 'Cherry',
+              'qty': 1,
+            },
+          ],
           'history': [
             {'status': 'Placed', 'at': 1000},
           ],
@@ -58,6 +66,28 @@ class Fixture extends shop.StoreApi {
 }
 
 void main() {
+  testWidgets('Rider respects reduced motion and stops after delivery', (
+    tester,
+  ) async {
+    Widget route(String stage, bool reduce) => MaterialApp(
+      home: Scaffold(
+        body: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduce),
+          child: RiderRoute(status: stage),
+        ),
+      ),
+    );
+    await tester.pumpWidget(route('On the way', true));
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(route('Arriving soon', false));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(route('Delivered', false));
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   testWidgets('Profile opens delivery progress for the signed-in customer', (
     tester,
   ) async {
@@ -73,7 +103,10 @@ void main() {
     expect(find.text('Anu'), findsOneWidget);
     expect(find.text('Default address'), findsOneWidget);
     await tester.tap(find.text('Track delivery'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(RiderRoute), findsOneWidget);
+    expect(find.text('Velvet Lip Colour'), findsOneWidget);
     expect(find.text('My deliveries'), findsOneWidget);
     expect(find.textContaining('123456'), findsOneWidget);
     expect(find.text('On the way'), findsWidgets);
@@ -107,6 +140,10 @@ void main() {
       expect(find.text('Lips'), findsWidgets);
       expect(find.text('Velvet Lip Colour'), findsOneWidget);
       expect(find.byType(Image), findsWidgets);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('thumb-Rosewood'))).height,
+        lessThanOrEqualTo(88),
+      );
       await tester.drag(
         find.byType(CustomScrollView).first,
         const Offset(0, -180),
