@@ -107,6 +107,7 @@ export function api(tx){
  route('get','/api/drivers','store',()=>tx(async db=>(await db.list('users',{role:'driver',active:true},200)).map(profile)))
  route('get','/api/orders','*',(_,u,q)=>tx(async db=>{
   const filter=['admin','owner'].includes(u.role)?{}:u.role==='driver'?{driver:u._id}:{owner:u._id}
+  if(q.delivery==='active')filter.status=/^(Placed|Accepted|Packed|Assigned|On the way|Arriving soon)$/
   if(q.cash)filter.cash=clean(q.cash)
   return (await db.list('orders',filter,50,50*number(Number(q.page||0)))).sort((a,b)=>a._id.localeCompare(b._id)).map(o=>visible(o,u))
  }))

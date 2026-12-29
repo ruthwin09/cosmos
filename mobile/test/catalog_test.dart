@@ -9,6 +9,33 @@ class Fixture extends shop.StoreApi {
     shop.RowData? body,
     String? method,
   ]) async {
+    if (path == 'auth/login')
+      return {
+        'token': 'test',
+        'user': {
+          'name': 'Anu',
+          'role': 'customer',
+          'phone': '9000000003',
+          'addresses': [
+            {'street': 'Market Road', 'pin': '577002'},
+          ],
+          'saved': [],
+        },
+      };
+    if (path == 'orders?delivery=active')
+      return [
+        <String, dynamic>{
+          '_id': 'COS-100',
+          'status': 'On the way',
+          'total': 25000,
+          'items': [],
+          'history': [
+            {'status': 'Placed', 'at': 1000},
+          ],
+          'address': {'street': 'Market Road', 'pin': '577002'},
+          'otp': '123456',
+        },
+      ];
     if (path == 'categories')
       return [
         {'category': 'Lips', 'label': 'Lips'},
@@ -31,6 +58,28 @@ class Fixture extends shop.StoreApi {
 }
 
 void main() {
+  testWidgets('Profile opens delivery progress for the signed-in customer', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(home: shop.Shop(source: Fixture())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Anu'), findsOneWidget);
+    expect(find.text('Default address'), findsOneWidget);
+    await tester.tap(find.text('Track delivery'));
+    await tester.pumpAndSettle();
+    expect(find.text('My deliveries'), findsOneWidget);
+    expect(find.textContaining('123456'), findsOneWidget);
+    expect(find.text('On the way'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Campaign filters the collection and exposes price sorting', (
     tester,
   ) async {

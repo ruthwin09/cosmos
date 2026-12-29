@@ -116,7 +116,7 @@ class _Shop extends State<Shop> {
     if (widget.source == null) unawaited(restore());
     load();
     poll = Timer.periodic(const Duration(seconds: 12), (_) {
-      if (tab == 2 && user.isNotEmpty && !busy) track();
+      if ((tab == 2 || tab == 4) && user.isNotEmpty && !busy) track();
     });
   }
 
@@ -1085,7 +1085,7 @@ class _Shop extends State<Shop> {
       throw Exception('Please use the staff dashboard.');
     if (!mounted) return;
     api.token = r['token'];
-    if (persist) {
+    if (persist && widget.source == null) {
       try {
         await vault.write(key: 'session', value: api.token);
       } catch (_) {
@@ -1094,27 +1094,28 @@ class _Shop extends State<Shop> {
     }
     if (!mounted) return;
     user = r['user'];
-    unawaited(
-      alerts.start(
-        (token) async {
-          await api.request('devices', {'token': token});
-        },
-        () {
-          if (!mounted) return;
-          unawaited(track());
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Your order has been updated.')),
-          );
-        },
-        () {
-          if (mounted)
-            setState(
-              () => issue =
-                  'Push notifications unavailable. Check Orders for updates.',
+    if (widget.source == null)
+      unawaited(
+        alerts.start(
+          (token) async {
+            await api.request('devices', {'token': token});
+          },
+          () {
+            if (!mounted) return;
+            unawaited(track());
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Your order has been updated.')),
             );
-        },
-      ),
-    );
+          },
+          () {
+            if (mounted)
+              setState(
+                () => issue =
+                    'Push notifications unavailable. Check Orders for updates.',
+              );
+          },
+        ),
+      );
     password.clear();
     name.text = user['name'];
     phone.text = user['phone'] ?? '';
@@ -1123,12 +1124,31 @@ class _Shop extends State<Shop> {
       street.text = a['street'];
       pin.text = a['pin'];
     }
-    if (tab == 2) await track();
+    if (tab == 2 || tab == 4) await track();
   }
 
   Widget login() => ListView(
     children: [
-      campaign(),
+      panel([
+        const Icon(Icons.person_outline_rounded, color: Colors.white, size: 40),
+        const SizedBox(height: 10),
+        const Center(
+          child: Text(
+            'Your COSMOS',
+            style: TextStyle(
+              color: Colors.white,
+              fontFamily: 'serif',
+              fontSize: 27,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Track deliveries, save favourites and manage your addresses.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white),
+        ),
+      ], dark: true),
       title(signup ? 'Create your account' : 'Welcome back'),
       OutlinedButton.icon(
         onPressed: busy ? null : () => run(googleLogin),
@@ -1251,6 +1271,17 @@ class _Shop extends State<Shop> {
         onPressed: busy
             ? null
             : () => run(() async {
+                if (street.text.trim().isEmpty ||
+                    name.text.trim().isEmpty ||
+                    !RegExp(r'^\d{6}$').hasMatch(pin.text.trim()))
+                  throw Exception('Enter your name, street and six-digit PIN.');
+                if (user['addresses'].length >= 12 &&
+                    !user['addresses'].any(
+                      (a) => a['street'] == street.text.trim(),
+                    ))
+                  throw Exception(
+                    'Remove a saved address before adding another.',
+                  );
                 final addresses = [
                   {'street': street.text.trim(), 'pin': pin.text.trim()},
                   ...user['addresses'].where(
@@ -1261,6 +1292,7 @@ class _Shop extends State<Shop> {
                   'addresses': addresses,
                   'name': name.text.trim(),
                 }, 'PUT');
+                locationHint = 'Saved as your default address.';
               }),
         child: const Text('Save address'),
       ),
@@ -1421,7 +1453,7 @@ class _Shop extends State<Shop> {
               cart.clear();
               key = '';
               orders = [result];
-              tab = 2;
+              tab = 4;
               note.clear();
               await track();
               await load();
@@ -1432,11 +1464,15 @@ class _Shop extends State<Shop> {
     );
   }
 
+  int requestId = 0;
   Future<void> track() async {
+    final id = ++requestId;
     final token = api.token;
     try {
-      final rows = await api.request('orders');
-      if (mounted && token == api.token)
+      final rows = await api.request(
+        tab == 4 ? 'orders?delivery=active' : 'orders',
+      );
+      if (mounted && id == requestId && token == api.token)
         setState(() {
           orders = List<RowData>.from(rows);
           issue = '';
@@ -1492,41 +1528,474 @@ class _Shop extends State<Shop> {
       ],
     ),
   );
-  Widget account() => ListView(
-    children: [
-      title(user['name']),
-      Text(user['email'] ?? user['phone'] ?? ''),
-      address(),
-      if ((store['phone'] ?? '').isNotEmpty)
-        button('Call store', () async {
-          await launchUrl(Uri.parse("tel:${store['phone']}"));
-        }),
-      button('Sign out', () async {
-        try {
-          await api.request('logout', {});
-        } finally {
-          try {
-            await vault.delete(key: 'session');
-          } catch (_) {
-            issue = 'Could not clear saved sign-in.';
-          }
-          alerts.stop();
-          api.token = null;
-          user = {};
-          orders = [];
-          cart.clear();
-          key = '';
-          savedOnly = false;
-          locationAsked = false;
-          locationHint = '';
-          for (final c in [name, street, pin, note, phone, password]) {
-            c.clear();
-          }
-          tab = 0;
-        }
-      }),
-    ],
+  void navigate(int i) {
+    if (busy) return;
+    setState(() {
+      tab = i;
+      issue = '';
+    });
+    if ((i == 2 || i == 4) && user.isNotEmpty) track();
+  }
+
+  Widget panel(List<Widget> children, {bool dark = false}) => Container(
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: dark ? null : Colors.white,
+      gradient: dark
+          ? const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xff471024), Color(0xff962e50)],
+            )
+          : null,
+      border: dark ? null : Border.all(color: const Color(0xfff0e2e7)),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
   );
+  Widget shortcut(
+    IconData icon,
+    String label,
+    VoidCallback open, {
+    String? detail,
+  }) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: CircleAvatar(
+      radius: 19,
+      backgroundColor: const Color(0xffffedf3),
+      child: Icon(icon, color: rose, size: 20),
+    ),
+    title: Text(
+      label,
+      style: const TextStyle(
+        fontWeight: FontWeight.w600,
+        color: ink,
+        fontSize: 15,
+      ),
+    ),
+    subtitle: detail == null ? null : Text(detail),
+    trailing: const Icon(Icons.chevron_right, color: rose),
+    onTap: open,
+  );
+  Future<void> editName() async {
+    var value = user['name'].toString();
+    final next = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit profile'),
+        content: TextFormField(
+          initialValue: value,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(labelText: 'Full name'),
+          onChanged: (v) => value = v,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || next == null) return;
+    await run(() async {
+      user = await api.request('me', {'name': next}, 'PUT');
+      name.text = user['name'];
+    });
+  }
+
+  Future<void> manageAddress(int i, bool remove) async {
+    final list = List.from(user['addresses']);
+    final entry = list.removeAt(i);
+    if (remove) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Remove address?'),
+          content: Text(entry['street']),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Remove'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    } else {
+      list.insert(0, entry);
+    }
+    await run(() async {
+      user = await api.request('me', {'addresses': list}, 'PUT');
+      if (!remove || street.text == entry['street']) {
+        street.text = list.isEmpty ? '' : list.first['street'];
+        pin.text = list.isEmpty ? '' : list.first['pin'];
+        locationHint = '';
+      }
+    });
+  }
+
+  Widget account() {
+    final display = user['name'].toString().trim();
+    final places = user['addresses'] as List;
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      children: [
+        panel([
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: const Color(0xffffe8db),
+                child: Text(
+                  display.isEmpty
+                      ? 'C'
+                      : display.characters.first.toUpperCase(),
+                  style: const TextStyle(
+                    fontSize: 28,
+                    fontFamily: 'serif',
+                    color: rose,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MY PROFILE',
+                      style: TextStyle(
+                        color: Color(0xffffd4df),
+                        letterSpacing: 2,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      display,
+                      style: const TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 24,
+                        color: Colors.white,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit profile',
+                onPressed: editName,
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white24, height: 30),
+          for (final contact in [user['email'], user['phone']])
+            if (contact != null && contact != '')
+              Text(
+                contact,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+              ),
+        ], dark: true),
+        panel([
+          const Text('MY SHOPPING', style: kicker),
+          shortcut(
+            Icons.local_shipping_outlined,
+            'Track delivery',
+            () => navigate(4),
+          ),
+          shortcut(
+            Icons.receipt_long_outlined,
+            'Order history',
+            () => navigate(2),
+          ),
+          shortcut(Icons.favorite_border, 'Wishlist', () {
+            search.clear();
+            selected = '';
+            savedOnly = true;
+            navigate(0);
+            load();
+          }, detail: '${user['saved'].length} saved'),
+        ]),
+        panel([
+          const Text('ADDRESS BOOK', style: kicker),
+          if (places.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Text('Save an address for faster checkout.'),
+            ),
+          for (int i = 0; i < places.length; i++)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                i == 0 ? Icons.home_rounded : Icons.place_outlined,
+                color: rose,
+              ),
+              title: Text(
+                i == 0 ? 'Default address' : 'Delivery address',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text("${places[i]['street']} · ${places[i]['pin']}"),
+              trailing: PopupMenuButton<String>(
+                onSelected: (v) => manageAddress(i, v == 'remove'),
+                itemBuilder: (_) => [
+                  if (i > 0)
+                    const PopupMenuItem(
+                      value: 'default',
+                      child: Text('Make default'),
+                    ),
+                  const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                ],
+              ),
+            ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            leading: const Icon(Icons.edit_location_alt_outlined, color: rose),
+            title: const Text('Add or update address'),
+            children: [address()],
+          ),
+        ]),
+        if ((store['phone'] ?? '').isNotEmpty)
+          panel([
+            shortcut(
+              Icons.support_agent,
+              'Contact store',
+              () => launchUrl(Uri.parse("tel:${store['phone']}")),
+              detail: store['phone'],
+            ),
+          ]),
+        TextButton.icon(
+          icon: const Icon(Icons.logout),
+          label: const Text('Sign out'),
+          onPressed: () => run(signOut),
+        ),
+        const SizedBox(height: 20),
+      ],
+    );
+  }
+
+  Widget delivery() {
+    const stages = [
+      'Placed',
+      'Accepted',
+      'Packed',
+      'Assigned',
+      'On the way',
+      'Arriving soon',
+      'Delivered',
+    ];
+    final active = orders
+        .where(
+          (o) => stages.contains(o['status']) && o['status'] != 'Delivered',
+        )
+        .toList();
+    return RefreshIndicator(
+      onRefresh: track,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          title('My deliveries'),
+          if (active.isEmpty)
+            panel([
+              const Icon(Icons.local_shipping_outlined, color: rose, size: 38),
+              const SizedBox(height: 12),
+              const Center(
+                child: Text(
+                  'No active deliveries',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => navigate(2),
+                child: const Text('View order history'),
+              ),
+            ]),
+          for (final o in active) ...[
+            panel([
+              Text(
+                'CASH ON DELIVERY   ·   ${money(o['total'])}',
+                style: kicker.copyWith(color: const Color(0xffffd4df)),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                o['status'],
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontFamily: 'serif',
+                ),
+              ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: (stages.indexOf(o['status']) + 1) / stages.length,
+                color: const Color(0xffffcfb8),
+                backgroundColor: Colors.white24,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                "${o['address']['street']} · ${o['address']['pin']}",
+                style: const TextStyle(color: Colors.white),
+              ),
+            ], dark: true),
+            panel([
+              const Text('DELIVERY PROGRESS', style: kicker),
+              const SizedBox(height: 8),
+              for (final stage in stages)
+                deliveryStep(
+                  o,
+                  stage,
+                  stages.indexOf(stage) <= stages.indexOf(o['status']),
+                ),
+              const Divider(),
+              Text(
+                o['_id'],
+                style: const TextStyle(fontSize: 11, color: Colors.black54),
+              ),
+              for (final p in o['items']) Text("${p['qty']} × ${p['name']}"),
+              if (o['otp'] != null) ...[
+                title("Delivery code  ${o['otp']}"),
+                const Text('Share only when receiving your items.'),
+              ],
+              if (o['driverPhone'] != null &&
+                  ['On the way', 'Arriving soon'].contains(o['status']))
+                shortcut(
+                  Icons.call_outlined,
+                  "Call ${o['driverName'] ?? 'delivery partner'}",
+                  () => launchUrl(Uri.parse("tel:${o['driverPhone']}")),
+                ),
+              TextButton(
+                onPressed: () => navigate(2),
+                child: const Text('View orders'),
+              ),
+            ]),
+          ],
+          panel([
+            const Text('DELIVERY DETAILS', style: kicker),
+            const SizedBox(height: 12),
+            Text(
+              store['open'] == true
+                  ? 'Usually ${store['minutes']} minutes · Cash on delivery'
+                  : 'Store currently closed',
+            ),
+            Text(
+              "Delivery fee ${money(store['fee'] ?? 0)} · Minimum ${money(store['minimum'] ?? 0)}",
+            ),
+            if (pin.text.length == 6 && store['areas'] is List)
+              Text(
+                (store['areas'] as List).contains(pin.text)
+                    ? 'Delivery available to ${pin.text}'
+                    : 'Outside delivery area: ${pin.text}',
+              ),
+            shortcut(
+              Icons.location_on_outlined,
+              'Manage addresses',
+              () => navigate(3),
+            ),
+            if ((store['phone'] ?? '').isNotEmpty)
+              shortcut(
+                Icons.headset_mic_outlined,
+                'Call store',
+                () => launchUrl(Uri.parse("tel:${store['phone']}")),
+              ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget deliveryStep(RowData o, String stage, bool done) {
+    final event = (o['history'] as List)
+        .where((h) => h['status'] == stage)
+        .lastOrNull;
+    final current = o['status'] == stage;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        children: [
+          Icon(
+            current
+                ? Icons.radio_button_checked
+                : done
+                ? Icons.check_circle
+                : Icons.radio_button_unchecked,
+            color: done ? rose : Colors.black26,
+            size: 18,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              stage,
+              style: TextStyle(
+                fontWeight: current ? FontWeight.bold : FontWeight.normal,
+                color: done ? ink : Colors.black54,
+              ),
+            ),
+          ),
+          if (event != null)
+            Text(
+              TimeOfDay.fromDateTime(
+                DateTime.fromMillisecondsSinceEpoch(event['at']),
+              ).format(context),
+              style: const TextStyle(fontSize: 12),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> signOut() async {
+    try {
+      await api.request('logout', {});
+    } finally {
+      try {
+        await vault.delete(key: 'session');
+      } catch (_) {
+        issue = 'Could not clear saved sign-in.';
+      }
+      alerts.stop();
+      api.token = null;
+      user = {};
+      orders = [];
+      cart.clear();
+      key = '';
+      savedOnly = false;
+      locationAsked = false;
+      locationHint = '';
+      for (final c in [name, street, pin, note, phone, password]) {
+        c.clear();
+      }
+      tab = 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -1558,7 +2027,8 @@ class _Shop extends State<Shop> {
           )
         else
           IconButton(
-            onPressed: () => tab == 2 && user.isNotEmpty ? track() : load(),
+            onPressed: () =>
+                (tab == 2 || tab == 4) && user.isNotEmpty ? track() : load(),
             icon: const Icon(Icons.refresh),
           ),
       ],
@@ -1588,6 +2058,8 @@ class _Shop extends State<Shop> {
                     ? login()
                     : tab == 2
                     ? history()
+                    : tab == 4
+                    ? delivery()
                     : account(),
               ),
             ),
@@ -1639,14 +2111,7 @@ class _Shop extends State<Shop> {
           ),
         NavigationBar(
           selectedIndex: tab,
-          onDestinationSelected: (i) {
-            if (busy) return;
-            setState(() {
-              tab = i;
-              issue = '';
-            });
-            if (i == 2 && user.isNotEmpty) track();
-          },
+          onDestinationSelected: navigate,
           destinations: [
             const NavigationDestination(
               icon: Icon(Icons.storefront_outlined),
@@ -1666,7 +2131,11 @@ class _Shop extends State<Shop> {
             ),
             const NavigationDestination(
               icon: Icon(Icons.person_outline),
-              label: 'Account',
+              label: 'Profile',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.local_shipping_outlined),
+              label: 'Delivery',
             ),
           ],
         ),

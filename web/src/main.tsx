@@ -27,7 +27,7 @@ function Desk(){
   const load=async()=>{
    const id=++seq
    try{
-    const rows=await api('orders?page='+page+(tab==='Cash'?'&cash=Collected':''))
+    const rows=await api('orders?page='+page+(tab==='Cash'?'&cash=Collected':tab==='Deliveries'?'&delivery=active':''))
     if(active&&seq===id)setOrders(rows)
    }catch(e){if(active)fail((e as Error).message)}
   }
@@ -57,14 +57,14 @@ function Desk(){
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
  return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>
- <main><nav>{(admin?['Orders','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ <main><nav>{(admin?['Orders','Deliveries','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Deliveries','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{if(tab!==t||page!==0)setOrders([]);select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
  {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}
  {error&&<p role="alert">{error}</p>}
  <div className="eyebrow">{admin?"Store management":"Delivery partner"}</div><h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
  {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Access'?<Access/>:<>
- <aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>
- {!orders.length&&<section className="empty"><img src={campaign} alt=""/><div><h2>{tab==='Cash'?'No pending collections':'No orders here yet'}</h2><p>{tab==='Cash'?'Collected cash awaiting handover will appear here.':'New orders will appear here automatically.'}</p></div></section>}
+ {tab==='Deliveries'?<aside>{[['Preparing','Placed','Accepted'],['Ready for pickup','Packed'],['Assigned','Assigned'],['In transit','On the way','Arriving soon']].map(([label,...states])=><div key={label}>{label}<b>{orders.filter(o=>states.includes(o.status)).length}</b></div>)}<small>Current page</small></aside>:<aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>}
+ {!orders.length&&<section className="empty"><img src={campaign} alt=""/><div><h2>{tab==='Cash'?'No pending collections':tab==='Deliveries'?'No active deliveries':'No orders here yet'}</h2><p>{tab==='Cash'?'Collected cash awaiting handover will appear here.':'New orders will appear here automatically.'}</p></div></section>}
  <div className="grid orders">{orders.map(o=>{
  const a=o.address,s=o.status,active=!['Delivered','Failed','Cancelled','Rejected'].includes(s)
  const btn=(name:string)=><button disabled={busy} onClick={()=>update(o,name)}>{{Accepted:'Accept',Packed:'Mark packed',Rejected:'Reject',Cancelled:'Cancel', 'Arriving soon':'Mark arriving soon'}[name]||name}</button>
