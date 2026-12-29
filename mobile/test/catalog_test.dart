@@ -31,6 +31,21 @@ class Fixture extends shop.StoreApi {
 }
 
 void main() {
+  testWidgets('Campaign filters the collection and exposes price sorting', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: shop.Shop(source: Fixture())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shop now  →'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shop now  →'), findsNothing);
+    await tester.tap(find.byTooltip('Sort products'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Price: low to high'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Price ↑'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
   for (final width in [320.0, 390.0, 760.0]) {
     testWidgets('Browse, choose a shade and view bag at $width', (
       tester,

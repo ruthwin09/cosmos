@@ -68,6 +68,7 @@ export async function catalogue(db,q,admin){
  }
  if(q.barcode)filter.barcode=clean(q.barcode)
  if(q.q)filter.search=new RegExp(clean(q.q,50).toLowerCase().replace(/[^a-z0-9 ]/g,'\\$&'))
- const rows=await db.list('items',filter,admin&&q.export==='1'?500:32,number(Number(q.page||0))*(admin&&q.export==='1'?500:32))
+ const order=q.sort==='low'?1:q.sort==='high'?-1:0
+ const rows=await db.list('items',filter,admin&&q.export==='1'?500:32,number(Number(q.page||0))*(admin&&q.export==='1'?500:32),order)
  return rows.map(({lots,search,...item})=>({...item,stock:available({...item,lots}),manualStock:!lots.length,...(admin?{lots}:{})}))
 }

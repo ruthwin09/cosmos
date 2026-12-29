@@ -14,9 +14,9 @@ export function memory(){
     put:(t,row)=>{const m=table(t),k=row._id,old=m.get(k)
      undo.push(()=>old?m.set(k,old):m.delete(k))
      m.set(k,structuredClone(row))},
-    list:(t,filter={},limit=50,skip=0)=>{
+    list:(t,filter={},limit=50,skip=0,priceOrder=0)=>{
      const result=[]
-     const values=t==='orders'?[...table(t).values()].sort((a,b)=>a._id.localeCompare(b._id)):table(t).values()
+     const values=priceOrder?[...table(t).values()].sort((a,b)=>priceOrder*(a.price-b.price)||a._id.localeCompare(b._id)):t==='orders'?[...table(t).values()].sort((a,b)=>a._id.localeCompare(b._id)):table(t).values()
      for(const v of values){
       if(!Object.entries(filter).every(([k,x])=>x instanceof RegExp?x.test(v[k]):v[k]===x))continue
       if(skip-->0)continue
@@ -46,6 +46,6 @@ export async function atlas(uri){
   ],{session}).toArray(),
   get:(t,_id)=>db.collection(t).findOne({_id},{session}),
   put:(t,row)=>db.collection(t).replaceOne({_id:row._id},row,{upsert:true,session}),
-  list:(t,filter={},limit=50,skip=0)=>db.collection(t).find(filter,{session}).sort({_id:1}).skip(skip).limit(limit).toArray()
+  list:(t,filter={},limit=50,skip=0,priceOrder=0)=>db.collection(t).find(filter,{session}).sort(priceOrder?{price:priceOrder,_id:1}:{_id:1}).skip(skip).limit(limit).toArray()
  }))
 }

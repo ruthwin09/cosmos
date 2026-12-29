@@ -193,3 +193,13 @@ test('categories span pages and omit hidden items from customer filters', async(
   assert.equal((await catalogue(db,{category:'body',sub:'perfume'},false))[0]._id,'TEST33')
  })
 })
+
+test('global price sort is stable across category pages',async()=>{
+ const tx=memory()
+ await tx(async db=>{
+  for(let i=0;i<36;i++)await saveItem(db,{sku:'B'+i,name:'Oil',variant:'Small',brand:'Cosmos',category:i?'Face':'Hair',price:100-i},'admin')
+  assert.equal((await catalogue(db,{category:'Face',sort:'low'},false))[0].price,65)
+  assert.deepEqual((await catalogue(db,{category:'Face',sort:'low',page:1},false)).map(p=>p.price),[97,98,99])
+  assert.equal((await catalogue(db,{category:'Face',sort:'high'},false))[0].price,99)
+ })
+})

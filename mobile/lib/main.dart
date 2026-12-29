@@ -55,17 +55,17 @@ void main() => runApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xfffffaf8),
+        backgroundColor: Color(0xfffff9fc),
         foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
       ),
       navigationBarTheme: const NavigationBarThemeData(
         backgroundColor: Colors.white,
-        indicatorColor: Color(0xfff2dcd9),
+        indicatorColor: Color(0xfff6d5e3),
         height: 70,
       ),
       colorScheme: ColorScheme.fromSeed(seedColor: rose, primary: rose),
-      scaffoldBackgroundColor: const Color(0xfffffaf8),
+      scaffoldBackgroundColor: const Color(0xfffff9fc),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white,
@@ -167,49 +167,315 @@ class _Shop extends State<Shop> {
     }
   }
 
+  String sortBy = '';
+  final Map<String, String> sorts = {
+    '': 'Featured',
+    'low': 'Price: low to high',
+    'high': 'Price: high to low',
+  };
+  String labelFor(RowData s) => s['label'].toString().split(' / ').last;
+  void browse(String query) {
+    debounce?.cancel();
+    selected = query;
+    savedOnly = false;
+    load();
+  }
+
+  String categoryArt(String label) {
+    final key = label.toLowerCase();
+    if (key.contains('perfume') || key.contains('fragrance')) return 'mist';
+    if (key.contains('hair')) return 'shampoo';
+    if (key.contains('lip')) return 'lip';
+    if (key.contains('wash') || key.contains('clean')) return 'cleanser';
+    if (key.contains('eye')) return 'kohl';
+    if (key.contains('nail')) return 'lacquer';
+    if (key.contains('sun')) return 'lacquer';
+    if (key.contains('moist') || key.contains('skin')) return 'serum';
+    return key == 'body' ? 'shampoo' : 'blush';
+  }
+
   Widget sectionPicker() => SingleChildScrollView(
     scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(vertical: 10),
+    padding: const EdgeInsets.symmetric(vertical: 12),
     child: Row(
       children: [
-        for (final section in <RowData>[
+        for (final s in <RowData>[
           {'label': 'All'},
           ...sections,
         ])
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              showCheckmark: false,
-              selectedColor: rose,
-              label: Text(
-                section['label'],
-                style: TextStyle(
-                  color:
-                      selected ==
-                          (section.containsKey('category')
-                              ? sectionQuery(section)
-                              : '')
-                      ? Colors.white
-                      : ink,
-                ),
-              ),
-              selected:
-                  selected ==
-                  (section.containsKey('category')
-                      ? sectionQuery(section)
-                      : ''),
-              onSelected: (_) {
-                selected = section.containsKey('category')
-                    ? sectionQuery(section)
-                    : '';
-                debounce?.cancel();
-                load();
-              },
-            ),
+          categoryTile(
+            labelFor(s),
+            s.containsKey('category') ? sectionQuery(s) : '',
           ),
       ],
     ),
   );
+  Widget categoryTile(String label, String query) {
+    final active = selected == query;
+    return InkWell(
+      onTap: () => browse(query),
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        width: 78,
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 61,
+              height: 61,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: active ? rose : const Color(0xffefdee5),
+                  width: active ? 2 : 1,
+                ),
+              ),
+              child: ClipOval(
+                child: query.isEmpty
+                    ? ColoredBox(
+                        color: active ? rose : const Color(0xffffeaf2),
+                        child: Icon(
+                          Icons.grid_view_rounded,
+                          color: active ? Colors.white : rose,
+                        ),
+                      )
+                    : Image.asset(
+                        'assets/${categoryArt(label)}.jpg',
+                        fit: BoxFit.cover,
+                      ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: active ? rose : ink,
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget categoryMenu() => IconButton(
+    tooltip: 'Browse categories',
+    icon: const Icon(Icons.grid_view_rounded),
+    onPressed: () {
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+          children: [
+            title('Shop by category'),
+            for (final s in <RowData>[
+              {'label': 'All products'},
+              ...sections,
+            ])
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundImage: AssetImage(
+                    'assets/${categoryArt(labelFor(s))}.jpg',
+                  ),
+                ),
+                title: Text(s['label']),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  search.clear();
+                  browse(s.containsKey('category') ? sectionQuery(s) : '');
+                },
+              ),
+          ],
+        ),
+      );
+    },
+  );
+  Widget feature() {
+    final picks = sections.where((s) => s['sub'] != null).toList();
+    final edits = picks.isEmpty ? sections : picks;
+    if (edits.isEmpty) return campaign();
+    final slides = [...edits]
+      ..sort(
+        (a, b) =>
+            (b['sub'] == 'perfume' ? 1 : 0) - (a['sub'] == 'perfume' ? 1 : 0),
+      );
+    return SizedBox(
+      height: 184,
+      child: PageView.builder(
+        key: const PageStorageKey('beauty-edits'),
+        itemCount: min(4, slides.length),
+        itemBuilder: (context, i) {
+          final s = slides[i], label = labelFor(s);
+          final photo = i == 0 ? 'campaign' : categoryArt(label);
+          final heading =
+              {
+                'Perfume': 'Find your\nsignature scent',
+                'Body Wash': 'Bath time\nrituals',
+                'Moisturizer': 'Daily\nhydration',
+                'Sunscreen': 'Everyday\nsun care',
+              }[label] ??
+              label;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Material(
+              clipBehavior: Clip.antiAlias,
+              borderRadius: BorderRadius.circular(18),
+              color: rose,
+              child: InkWell(
+                onTap: () => browse(sectionQuery(s)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Image.asset(
+                          'assets/$photo.jpg',
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            const Color(0xff490c25),
+                            const Color(0xff711838),
+                            rose.withAlpha(0),
+                          ],
+                          stops: const [0, .38, .76],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      top: 19,
+                      bottom: 16,
+                      right: 100,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'THE BEAUTY EDIT',
+                            style: kicker.copyWith(
+                              fontSize: 9,
+                              color: const Color(0xffffdacf),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                heading,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 29,
+                                  fontFamily: 'serif',
+                                  height: 1.08,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Text(
+                              'Shop now  →',
+                              style: TextStyle(
+                                color: rose,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      bottom: 12,
+                      right: 13,
+                      child: Row(
+                        children: [
+                          for (var n = 0; n < min(4, slides.length); n++)
+                            Container(
+                              width: n == i ? 16 : 5,
+                              height: 5,
+                              margin: const EdgeInsets.only(left: 4),
+                              decoration: BoxDecoration(
+                                color: n == i ? Colors.white : Colors.white60,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget sorting() => PopupMenuButton<String>(
+    tooltip: 'Sort products',
+    initialValue: sortBy,
+    onSelected: (v) {
+      sortBy = v;
+      load();
+    },
+    itemBuilder: (_) => [
+      for (final e in sorts.entries)
+        PopupMenuItem(value: e.key, child: Text(e.value)),
+    ],
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: const Color(0xfff8e8ee),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.swap_vert, size: 16, color: rose),
+          Text(
+            sortBy == ''
+                ? ' Sort'
+                : sortBy == 'low'
+                ? ' Price ↑'
+                : ' Price ↓',
+            style: const TextStyle(
+              fontSize: 12,
+              color: rose,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   Future<void> load([bool next = false]) async {
     if (!next && (sections.isEmpty || search.text.isEmpty && selected.isEmpty))
       unawaited(fetchSections());
@@ -223,7 +489,7 @@ class _Shop extends State<Shop> {
       final result = await Future.wait([
         api.request('store'),
         api.request(
-          'products?page=$n&$selected&q=${Uri.encodeQueryComponent(search.text.trim())}',
+          'products?page=$n&$selected&sort=$sortBy&q=${Uri.encodeQueryComponent(search.text.trim())}',
         ),
       ]);
       if (!mounted || id != version) return;
@@ -412,7 +678,7 @@ class _Shop extends State<Shop> {
     child: Text(
       text,
       style: const TextStyle(
-        fontSize: 26,
+        fontSize: 23,
         color: ink,
         fontFamily: 'serif',
         height: 1.15,
@@ -495,100 +761,129 @@ class _Shop extends State<Shop> {
     final minPrice = list.map((p) => p['price'] as int).reduce(min);
     final different = list.any((v) => v['price'] != minPrice);
     return Material(
-      color: Colors.transparent,
-      child: InkWell(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        onTap: () => choose(list),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    art(p),
-                    if (user.isNotEmpty)
-                      Positioned(
-                        right: 6,
-                        top: 6,
-                        child: IconButton.filledTonal(
-                          tooltip: 'Save product',
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withAlpha(230),
-                          ),
-                          onPressed: () => save(p),
-                          icon: Icon(
-                            user['saved'].contains(p['_id'])
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            color: rose,
-                            size: 19,
+        side: const BorderSide(color: Color(0xffefdee5)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(9),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => choose(list),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      art(p, fit: BoxFit.contain),
+                      if (user.isNotEmpty)
+                        Positioned(
+                          right: 6,
+                          top: 6,
+                          child: IconButton.filledTonal(
+                            tooltip: 'Save product',
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.white.withAlpha(230),
+                            ),
+                            onPressed: () => save(p),
+                            icon: Icon(
+                              user['saved'].contains(p['_id'])
+                                  ? Icons.favorite
+                                  : Icons.favorite_border,
+                              color: rose,
+                              size: 19,
+                            ),
                           ),
                         ),
-                      ),
-                    if (!available)
-                      const Align(
-                        alignment: Alignment.bottomCenter,
-                        child: ColoredBox(
-                          color: Colors.white,
-                          child: Text('Sold out'),
+                      if (!available)
+                        const Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ColoredBox(
+                            color: Colors.white,
+                            child: Text('Sold out'),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              p['brand'].toString().toUpperCase(),
-              style: kicker,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              p['name'],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: ink,
-                fontSize: 15,
-              ),
-            ),
-            const SizedBox(height: 4),
-            if (colors.isNotEmpty)
-              Row(
-                children: [
-                  for (final v in colors.take(4))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: swatch(v['variant']),
-                    ),
-                ],
-              )
-            else
-              Text(
-                list.length > 1 ? '${list.length} sizes' : p['variant'],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.black54, fontSize: 12),
-              ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    "${different ? 'From ' : ''}${money(minPrice)}",
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    ],
                   ),
                 ),
-                const Icon(Icons.add_circle_outline, color: rose),
-              ],
-            ),
-          ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                p['brand'].toString().toUpperCase(),
+                style: kicker,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                p['name'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                  fontSize: 15,
+                ),
+              ),
+              const SizedBox(height: 4),
+              if (colors.isNotEmpty)
+                Row(
+                  children: [
+                    for (final v in colors.take(4))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: swatch(v['variant']),
+                      ),
+                  ],
+                )
+              else
+                Text(
+                  list.length > 1 ? '${list.length} sizes' : p['variant'],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.black54, fontSize: 12),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      "${different ? 'From ' : ''}${money(minPrice)}",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: available ? rose : Colors.black12,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  !available
+                      ? 'Out of stock'
+                      : list.length > 1
+                      ? 'Choose option'
+                      : 'View product',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: available ? Colors.white : ink,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -658,7 +953,7 @@ class _Shop extends State<Shop> {
                 ),
                 if (sections.isNotEmpty) sectionPicker(),
                 if (search.text.isEmpty && !savedOnly && selected.isEmpty)
-                  campaign(),
+                  feature(),
                 Row(
                   children: [
                     Expanded(
@@ -667,18 +962,16 @@ class _Shop extends State<Shop> {
                             ? 'Saved'
                             : search.text.isNotEmpty
                             ? 'Search results'
-                            : 'Shop the edit',
+                            : selected.isEmpty
+                            ? 'Explore beauty'
+                            : sections
+                                      .where((e) => sectionQuery(e) == selected)
+                                      .map(labelFor)
+                                      .firstOrNull ??
+                                  'Products',
                       ),
                     ),
-                    if (user.isNotEmpty)
-                      IconButton(
-                        tooltip: 'Show saved items',
-                        onPressed: () => setState(() => savedOnly = !savedOnly),
-                        icon: Icon(
-                          savedOnly ? Icons.favorite : Icons.favorite_border,
-                          color: rose,
-                        ),
-                      ),
+                    sorting(),
                   ],
                 ),
                 if (loading) const LinearProgressIndicator(),
@@ -692,7 +985,7 @@ class _Shop extends State<Shop> {
               crossAxisCount: count.toInt(),
               mainAxisExtent:
                   tileWidth +
-                  105 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
+                  160 * MediaQuery.textScalerOf(context).scale(1).clamp(1, 2),
               crossAxisSpacing: 14,
               mainAxisSpacing: 18,
             ),
@@ -997,7 +1290,17 @@ class _Shop extends State<Shop> {
     return ListView(
       children: [
         title('Shopping bag'),
-        if (cart.isEmpty) const Text('Choose a product to get started.'),
+        if (cart.isEmpty) ...[
+          const SizedBox(height: 60),
+          const Icon(Icons.shopping_bag_outlined, size: 64, color: rose),
+          const SizedBox(height: 18),
+          const Center(child: Text('Your bag is empty')),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => setState(() => tab = 0),
+            child: const Text('Explore beauty'),
+          ),
+        ],
         for (final p in cart.values)
           Card(
             color: Colors.white,
@@ -1049,7 +1352,39 @@ class _Shop extends State<Shop> {
             ),
           ),
         if (cart.isNotEmpty) ...[
-          Text('Products ${money(sum)}   ·   Delivery ${money(fee)}'),
+          Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xfff9eaf0),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              children: [
+                for (final entry in {
+                  'Products': sum,
+                  'Delivery': fee,
+                  'Total': sum + fee,
+                }.entries) ...[
+                  if (entry.key == 'Total') const Divider(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(entry.key),
+                      Text(
+                        money(entry.value),
+                        style: TextStyle(
+                          fontWeight: entry.key == 'Total'
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
           if (user.isEmpty)
             button('Sign in to checkout', () async {
               tab = 3;
@@ -1196,6 +1531,7 @@ class _Shop extends State<Shop> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       centerTitle: true,
+      leading: tab == 0 ? categoryMenu() : null,
       title: const Text(
         'COSMOS',
         style: TextStyle(
@@ -1205,10 +1541,26 @@ class _Shop extends State<Shop> {
         ),
       ),
       actions: [
-        IconButton(
-          onPressed: () => tab == 2 && user.isNotEmpty ? track() : load(),
-          icon: const Icon(Icons.refresh),
-        ),
+        if (tab == 0)
+          IconButton(
+            tooltip: 'Wishlist',
+            icon: Icon(
+              savedOnly ? Icons.favorite : Icons.favorite_border,
+              color: rose,
+            ),
+            onPressed: () => setState(() {
+              if (user.isEmpty) {
+                tab = 3;
+              } else {
+                savedOnly = !savedOnly;
+              }
+            }),
+          )
+        else
+          IconButton(
+            onPressed: () => tab == 2 && user.isNotEmpty ? track() : load(),
+            icon: const Icon(Icons.refresh),
+          ),
       ],
     ),
     body: SafeArea(
@@ -1243,36 +1595,80 @@ class _Shop extends State<Shop> {
         ),
       ),
     ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: tab,
-      onDestinationSelected: (i) {
-        if (busy) return;
-        setState(() {
-          tab = i;
-          issue = '';
-        });
-        if (i == 2 && user.isNotEmpty) track();
-      },
-      destinations: [
-        const NavigationDestination(
-          icon: Icon(Icons.storefront_outlined),
-          label: 'Shop',
-        ),
-        NavigationDestination(
-          icon: Badge(
-            isLabelVisible: cart.isNotEmpty,
-            label: Text('${cart.length}'),
-            child: const Icon(Icons.shopping_bag_outlined),
+    bottomNavigationBar: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (tab == 0 && cart.isNotEmpty)
+          Material(
+            color: rose,
+            child: InkWell(
+              onTap: () => setState(() => tab = 1),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        money(
+                          cart.values.fold<int>(
+                            0,
+                            (a, p) =>
+                                a + (p['price'] as int) * (p['qty'] as int),
+                          ),
+                        ),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'Go to bag  →',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          label: 'Bag',
-        ),
-        const NavigationDestination(
-          icon: Icon(Icons.receipt_long_outlined),
-          label: 'Orders',
-        ),
-        const NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          label: 'Account',
+        NavigationBar(
+          selectedIndex: tab,
+          onDestinationSelected: (i) {
+            if (busy) return;
+            setState(() {
+              tab = i;
+              issue = '';
+            });
+            if (i == 2 && user.isNotEmpty) track();
+          },
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.storefront_outlined),
+              label: 'Shop',
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible: cart.isNotEmpty,
+                label: Text('${cart.length}'),
+                child: const Icon(Icons.shopping_bag_outlined),
+              ),
+              label: 'Bag',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              label: 'Orders',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              label: 'Account',
+            ),
+          ],
         ),
       ],
     ),
