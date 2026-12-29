@@ -21,7 +21,10 @@ Future<void> main() async {
     if (await p.exitCode != 0)
       throw StateError('Flutter project generation failed');
     for (final platform in ['android', 'ios']) {
-      if (Directory(platform).existsSync()) continue;
+      if (Directory(platform).existsSync()) {
+        if (platform == 'android') installLauncher();
+        continue;
+      }
       final base = Directory('${output.path}/$platform');
       for (final f
           in base
@@ -32,6 +35,7 @@ Future<void> main() async {
         f.copySync(dest.path);
       }
       if (platform == 'android') {
+        installLauncher();
         final manifest = File('android/app/src/main/AndroidManifest.xml');
         manifest.writeAsStringSync(
           manifest
@@ -80,5 +84,20 @@ Future<void> main() async {
     }
   } finally {
     temp.deleteSync(recursive: true);
+  }
+}
+
+void installLauncher() {
+  const sizes = {
+    'mdpi': 48,
+    'hdpi': 72,
+    'xhdpi': 96,
+    'xxhdpi': 144,
+    'xxxhdpi': 192,
+  };
+  for (final entry in sizes.entries) {
+    final dir = Directory('android/app/src/main/res/mipmap-${entry.key}');
+    dir.createSync(recursive: true);
+    File('launcher/${entry.value}.png').copySync('${dir.path}/ic_launcher.png');
   }
 }
