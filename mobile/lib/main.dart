@@ -1,3 +1,4 @@
+import 'launch.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -70,7 +71,7 @@ void main() => runApp(
         style: FilledButton.styleFrom(minimumSize: const Size(44, 50)),
       ),
     ),
-    home: const Shop(),
+    home: const BoutiqueLaunch(child: Shop()),
   ),
 );
 
