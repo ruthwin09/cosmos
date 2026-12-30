@@ -619,7 +619,7 @@ class _Shop extends State<Shop> {
                     label: const Text('Share on WhatsApp'),
                     onPressed: () async {
                       final link = Uri.parse(StoreApi.base).replace(pathSegments: ['p', p['_id']]);
-                      final text = "undefined · undefined (undefined)\n$link";
+                      final text = "${p['brand']} · ${p['name']} (${p['variant']})\n$link";
                       try {
                         if (await launchUrl(Uri.https('wa.me','/',{'text':text}),mode:LaunchMode.externalApplication)) return;
                       } catch (_) {}
