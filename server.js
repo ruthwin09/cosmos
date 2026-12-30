@@ -34,10 +34,21 @@ export function api(tx){
  app.use(express.static('web/dist'))
  const route=(method,path,roles,fn)=>app[method](path,async(req,res,next)=>{
   try{
-   const token=req.headers.authorization?.replace(/^Bearer /,'')
+   const browser=req.get('X-Cosmos-Shop')==='1'&&(!req.get('Origin')||req.get('Origin')===origin||req.get('Sec-Fetch-Site')==='same-origin')
+   const cookie=browser&&req.headers.cookie?.match(/(?:^|; *)cosmosShop=([a-f0-9]{64})(?:;|$)/)?.[1]
+   const token=req.headers.authorization?.replace(/^Bearer /,'')||cookie||undefined
+   const options={httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production'||!!process.env.RENDER,path:'/api'}
+   if(browser&&path==='/api/logout')res.clearCookie('cosmosShop',options)
    const u=roles?await session(tx,token):null
    if(roles&&roles!=='*')check(roles===u.role||(roles==='store'&&['owner','admin'].includes(u.role)),'Forbidden',403)
-   res.set('Cache-Control','no-store').json(await fn(req.body||{},u,req.query,req.params.id,token))
+   const data=await fn(req.body||{},u,req.query,req.params.id,token)
+   if(browser&&data?.token&&data.user?.role==='customer'){
+    res.cookie('cosmosShop',data.token,{...options,maxAge:34560000000})
+    delete data.token
+   }else if(browser&&path==='/api/me'&&u?.role==='customer'&&cookie===token&&cookie){
+    res.cookie('cosmosShop',cookie,{...options,maxAge:34560000000})
+   }
+   res.set('Cache-Control','no-store').json(data)
   }catch(e){next(e)}
  })
  customerRoutes(route,tx)

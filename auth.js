@@ -25,17 +25,20 @@ export async function login(tx,b){
 }
 export async function issue(tx,user){
  const token=random()
- await tx(db=>db.put('sessions',{_id:digest(token),user:user._id,version:user.version||0,until:Date.now()+86400000*7}))
+ await tx(db=>db.put('sessions',{_id:digest(token),user:user._id,version:user.version||0,until:user.role==='customer'?null:Date.now()+86400000*7}))
  return {token,user:profile(user)}
 }
 export async function session(tx,token){
  check(typeof token==='string'&&token.length===64,'Please sign in',401)
  return tx(async db=>{
   const s=await db.get('sessions',digest(token))
-  check(s?.until>Date.now(),'Please sign in again',401)
+  check(s&&(s.until===null||s.until>Date.now()),'Please sign in again',401)
   const user=await db.get('users',s.user)
   check(!(process.env.NODE_ENV==='production'&&['owner','driver'].includes(user?.role)&&!user.managed)&&user?.active&&(s.version||0)===(user.version||0),'Account inactive',401)
   if(user.role==='admin'&&process.env.ADMIN_GOOGLE_EMAIL)check(user.email===process.env.ADMIN_GOOGLE_EMAIL.trim().toLowerCase(),'Admin account disabled',401)
+  // Migrate still-valid phone and Google customer sessions, never staff sessions.
+  if(user.role==='customer'&&s.until!==null)await db.put('sessions',{...s,until:null})
+  check(user.role==='customer'||s.until!==null,'Please sign in again',401)
   return profile(user)
  })
 }

@@ -62,7 +62,7 @@ function Shop(){
   const expired=()=>{profile(undefined);open(undefined);say('Session expired. Please sign in again.')}
   const installable=(e:Event)=>{e.preventDefault();prompt(e)}
   window.addEventListener('popstate',back);window.addEventListener('expired',expired);window.addEventListener('beforeinstallprompt',installable)
-  if(sessionStorage.customerToken)api('me').then(profile).catch(e=>say(e.message))
+  if(localStorage.shopSignedIn||sessionStorage.customerToken)api('me').then(profile).catch(e=>say(e.message))
   return ()=>{window.removeEventListener('popstate',back);window.removeEventListener('expired',expired);window.removeEventListener('beforeinstallprompt',installable)}
  },[])
  useEffect(()=>{if(notice){const t=setTimeout(()=>say(''),2900);return ()=>clearTimeout(t)}},[notice])
@@ -146,7 +146,7 @@ function Shop(){
  {notice&&<p role="status">{notice}</p>}
  {view==='area'&&store&&<><p>{store.open?'Accepting orders':'Orders paused'} · {store.minutes} min estimate</p><p>Minimum order {money(store.minimum)} · Delivery {money(store.fee)}</p><h3>Delivery PIN codes</h3><p>{store.areas.join(', ')}</p>{store.phone&&<a href={'tel:'+store.phone}>Call the store</a>}</>}
  {view==='login'&&<SignIn done={u=>{profile(u);open(after)}}/>}
- {view==='account'&&user&&<><h3>{user.name}</h3><p>{user.email||user.phone}</p>{user.addresses.map((a,i)=><p key={i}>{a.street} · {a.pin}</p>)}<div className="stack"><button onClick={()=>open('orders')}><Package/> My orders</button><button onClick={()=>open('saved')}><Heart/> Wishlist</button><button onClick={async()=>{try{await api('logout',{})}catch{say('Signed out on this device')}sessionStorage.removeItem('customerToken');profile(undefined);cart({});open(undefined)}}>Sign out</button></div></>}
+ {view==='account'&&user&&<><h3>{user.name}</h3><p>{user.email||user.phone}</p>{user.addresses.map((a,i)=><p key={i}>{a.street} · {a.pin}</p>)}<div className="stack"><button onClick={()=>open('orders')}><Package/> My orders</button><button onClick={()=>open('saved')}><Heart/> Wishlist</button><button onClick={async()=>{try{await api('logout',{})}catch{say('Could not sign out. Check your connection and retry.');return}localStorage.removeItem('shopSignedIn');sessionStorage.removeItem('customerToken');profile(undefined);cart({});open(undefined)}}>Sign out</button></div></>}
  {view==='orders'&&<Orders/>}
  {listView&&!selection&&<p>Checking availability…</p>}
  {view==='saved'&&selection&&<>{selection.length?<section className="grid">{selection.map(card)}</section>:<p>Tap the heart on a product to save it here.</p>}</>}

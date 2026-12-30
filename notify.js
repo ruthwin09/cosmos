@@ -24,7 +24,7 @@ export async function notify(tx,order,send=deliver){
   const result=[]
   for(const d of await db.list('devices',{owner:order.owner},30)){
    const s=await db.get('sessions',d.sessionId)
-   if(s?.user===order.owner&&s.until>Date.now())result.push(d.device)
+   if(s?.user===order.owner&&(s.until===null||s.until>Date.now()))result.push(d.device)
   }
   return result
  })

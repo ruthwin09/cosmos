@@ -62,7 +62,7 @@ export function Orders(){
  <small>{o._id}</small><h3>{o.status} · {money(o.total)}</h3>
  {o.items.map((i,n)=><p key={n}>{i.qty} × {clean(i.name)} · {clean(i.variant)}</p>)}
  {['On the way','Arriving soon'].includes(o.status)&&<div className="road"><Bike/></div>}
- {o.history.map((h,i)=><div className="between" key={i}><span>{h.status}</span><small>{new Date(h.at).toLocaleString('en-IN')}</small></div>)}
+ {o.history.map((h,i)=><div className="between" key={i}><span>{h.status}</span><small>{new Date(h.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</small></div>)}
  {o.otp&&<p>Delivery code <b>{o.otp}</b> · Share only when receiving your order.</p>}
  {o.driverPhone&&o.otp&&<a href={'tel:'+o.driverPhone}><Phone/> Call {o.driverName}</a>}
  {o.status==='Placed'&&<button onClick={async()=>{if(confirm('Cancel this order?'))try{await api('orders/'+o._id,{status:'Cancelled'});bump(x=>x+1)}catch(e){fail((e as Error).message)}}}>Cancel order</button>}

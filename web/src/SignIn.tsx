@@ -9,7 +9,8 @@ export default function SignIn({done}:{done:(u:User)=>void}){
   try{
    const r=await login()
    if(r.user.role!=='customer') throw Error('Please use Staff access.')
-   sessionStorage.customerToken=r.token
+   if(r.token)sessionStorage.customerToken=r.token;else sessionStorage.removeItem('customerToken')
+   localStorage.shopSignedIn='1'
    done(r.user)
   }catch(e){setError((e as Error).message)}finally{lock(false)}
  }
@@ -47,7 +48,7 @@ export default function SignIn({done}:{done:(u:User)=>void}){
  }}>
  {signup&&<label>Full name<input required name="name" maxLength={60} autoComplete="name"/></label>}
  <label>Mobile number<input required name="phone" type="tel" autoComplete="tel-national" pattern="[0-9]{10}" maxLength={10} placeholder="10 digits"/></label>
- <label>Password<input required name="password" type="password" minLength={8} maxLength={100} autoComplete={signup?'new-password':'current-password'}/></label>
+ <label>Password<input required name="password" type="password" placeholder="At least 8 characters" minLength={8} maxLength={100} autoComplete={signup?'new-password':'current-password'}/></label>
  {error&&<p role="alert">{error}</p>}
  <button className="primary" disabled={busy}>{signup?'Register':'Sign in'}</button>
  <button type="button" onClick={()=>{setSignup(!signup);setError('')}}>{signup?'Already registered? Sign in':'Create a phone account'}</button>
