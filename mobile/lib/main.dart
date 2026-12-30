@@ -614,6 +614,19 @@ class _Shop extends State<Shop> {
                     style: kicker,
                   ),
                   title(p['name']),
+                  TextButton.icon(
+                    icon: const Icon(Icons.share_outlined),
+                    label: const Text('Share on WhatsApp'),
+                    onPressed: () async {
+                      final link = Uri.parse(StoreApi.base).replace(pathSegments: ['p', p['_id']]);
+                      final text = "undefined · undefined (undefined)\n$link";
+                      try {
+                        if (await launchUrl(Uri.https('wa.me','/',{'text':text}),mode:LaunchMode.externalApplication)) return;
+                      } catch (_) {}
+                      await Clipboard.setData(ClipboardData(text:link.toString()));
+                      if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Product link copied')));
+                    },
+                  ),
                   Wrap(
                     spacing: 8,
                     children: [
