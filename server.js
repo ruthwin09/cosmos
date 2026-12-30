@@ -1,3 +1,4 @@
+import {shopRoutes} from './shop-routes.js'
 import {resolvePhotos} from './retailer.js'
 import {customerRoutes} from './customer-google.js'
 import {notificationRoutes,notify} from './notify.js'
@@ -26,7 +27,7 @@ export function api(tx){
   }catch{next(new Error('Please sign in'))}
  })
  app.set('trust proxy',1)
- app.use(helmet({crossOriginOpenerPolicy:{policy:'same-origin-allow-popups'},contentSecurityPolicy:{directives:{scriptSrc:["'self'",'https://accounts.google.com'],frameSrc:["'self'",'https://accounts.google.com'],connectSrc:["'self'",'https://accounts.google.com'],imgSrc:["'self'",'data:','https:']}}}),cors({origin}),express.json({limit:'1mb'}))
+ app.use(helmet({crossOriginOpenerPolicy:{policy:'same-origin-allow-popups'},contentSecurityPolicy:{directives:{scriptSrc:["'self'",'https://accounts.google.com'],frameSrc:["'self'",'https://accounts.google.com'],connectSrc:['https://nominatim.openstreetmap.org',"'self'",'https://accounts.google.com'],imgSrc:["'self'",'data:','https:']}}}),cors({origin}),express.json({limit:'1mb'}))
  app.use('/api/photos/match',rateLimit({windowMs:60000,limit:40}))
  app.use('/api',rateLimit({windowMs:60000,limit:240}))
  app.use('/api/auth',rateLimit({windowMs:60000,limit:15}))
@@ -40,6 +41,7 @@ export function api(tx){
   }catch(e){next(e)}
  })
  customerRoutes(route,tx)
+ shopRoutes(app,route,tx)
  staffRoutes(route,tx,io)
  notificationRoutes(route,tx)
  app.get('/live',(_,res)=>res.json({running:true}))

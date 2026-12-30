@@ -226,3 +226,25 @@ test('mobile Google routing checks managed rider grant, subject, role and revoca
  await tx(async db=>db.put('users',{...await db.get('users',id),active:true,role:'owner'}))
  assert.equal((await login()).user.role,'customer')
 })
+
+test('public product links respect exact SKUs, visibility and private stock fields',async t=>{
+ const tx=memory()
+ await seed(tx)
+ const server=api(tx)
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ t.after(()=>server.close())
+ const base='http://127.0.0.1:'+server.address().port
+ const path='/api/products/CS-VEL-ROS'
+ const product=await (await fetch(base+path)).json()
+ assert.equal(product.variant,'Rosewood')
+ assert.equal(product.lots,undefined)
+ assert.equal(product.search,undefined)
+ const res=await fetch(base+'/api/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['CS-VEL-ROS','CS-VEL-CHE','MISSING']})})
+ assert.deepEqual((await res.json()).map(i=>i.variant),['Rosewood','Cherry'])
+ await tx(async db=>{
+  const item=await db.get('items',product._id)
+  await db.put('items',{...item,active:false})
+ })
+ assert.equal((await fetch(base+path)).status,404)
+ assert.equal((await fetch(base+'/api/products/UNKNOWN')).status,404)
+})
