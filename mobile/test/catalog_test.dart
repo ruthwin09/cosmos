@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Shop'), findsNothing);
-    expect(find.text('Navigate'), findsOneWidget);
+    expect(find.text('Approx. address'), findsOneWidget);
     await tester.tap(find.textContaining('Start delivery'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm'));
@@ -214,7 +214,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Velvet Lip Colour'));
       await tester.pumpAndSettle();
-      expect(find.text('In stock · Cash on delivery'), findsOneWidget);
+      expect(find.text('In stock · COD or UPI'), findsOneWidget);
       expect(find.textContaining('5 available'), findsNothing);
       await tester.tap(find.text('Cherry'));
       await tester.pumpAndSettle();
