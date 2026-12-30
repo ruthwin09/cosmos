@@ -4,7 +4,7 @@ import {Stock,Settings} from './Stock'
 import {useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {io} from 'socket.io-client'
-import {api,money,host,form} from './client'
+import {api,money,host,form,embedded} from './client'
 import './style.css'
 
 type User={_id:string,phone:string,name:string,role:string}
@@ -20,7 +20,13 @@ function Desk(){
   lock(true);fail('')
   try{await fn();bump(v=>v+1)}catch(e){fail((e as Error).message)}finally{lock(false)}
  }
- useEffect(()=>{if(sessionStorage.token)api('me').then(u=>{if(u.role==='customer'){sessionStorage.removeItem('token');return}setUser(u)}).catch(e=>fail(e.message))},[])
+ useEffect(()=>{
+ const restore=()=>{if(sessionStorage.token)api('me').then(u=>{if(u.role==='customer'){sessionStorage.removeItem('token');return}if(embedded&&u.role!=='owner'){fail('Owner access is required');return}
+ setUser(u)}).catch(e=>fail(e.message))}
+ window.addEventListener('owner-ready',restore)
+ restore()
+ return ()=>window.removeEventListener('owner-ready',restore)
+ },[])
  useEffect(()=>{
   if(!user)return
   let active=true,seq=0
@@ -45,6 +51,7 @@ function Desk(){
   return ()=>{active=false;socket.disconnect();clearInterval(timer)}
  },[user,page,tab,admin,revision])
  const brand=<strong className="brand">COSMOS</strong>
+ if(embedded&&!user)return <main role="status">{error||'Opening your store…'}</main>
  if(!user)return <main className="login">
  <figure><img src={campaign} alt="COSMOS lipstick, petal mist and blush on burgundy satin"/><figcaption>{brand}<span>Beauty boutique</span></figcaption></figure>
  <section><div className="eyebrow">COSMOS  /  Staff portal</div>
@@ -56,9 +63,9 @@ function Desk(){
  <label>Password<input required type="password" name="password" autoComplete="current-password" placeholder="Your password"/></label>
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
- return <><header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>
+ return <>{!embedded&&<header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>}
  <main><nav>{(admin?['Orders','Deliveries','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Deliveries','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{if(tab!==t||page!==0)setOrders([]);select(t);go(0);fail('')}}>{t}</button>)}</nav>
- {admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
+ {!embedded&&admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
  {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}
  {error&&<p role="alert">{error}</p>}
  <div className="eyebrow">{admin?"Store management":"Delivery partner"}</div><h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>

@@ -1,3 +1,4 @@
+import {ownerBridge} from './client'
 import {products} from './products'
 import {useEffect,useState} from 'react'
 import {api,form,money} from './client'
@@ -74,7 +75,7 @@ export function Stock(){
   try{say(await fn())}catch(e){say((e as Error).message)}finally{lock(false);reload(v=>v+1)}
  }
  return <><section><div className="row"><button onClick={()=>edit({})}>+ New SKU</button>
- <a download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
+ <a onClick={e=>{if(ownerBridge()){e.preventDefault();ownerBridge().postMessage('csv:'+columns.join(',')+'\n')}}} download="cosmos.csv" href={'data:text/csv;charset=utf-8,'+encodeURIComponent(columns.join(',')+'\n')}>CSV template</a>
 
  <button disabled={busy} className="light" onClick={()=>run(async()=>{
   const {default:csv}=await import('papaparse')
@@ -86,6 +87,7 @@ export function Stock(){
    if(batch.length<500)break
   }
   const result=csv.unparse([[...columns,'reserved','active'],...records],{escapeFormulae:true})
+  if(ownerBridge()){ownerBridge().postMessage('csv:'+result);return 'Choose where to save your spreadsheet'}
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([result],{type:'text/csv;charset=utf-8'}))
   link.download='cosmos-inventory.csv';link.click()
