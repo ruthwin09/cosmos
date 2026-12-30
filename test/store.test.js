@@ -286,3 +286,38 @@ test('browser customer session requires the shop header and logout invalidates i
  assert.equal((await fetch(base+'logout',{headers,method:'POST',body:'{}'})).status,200)
  assert.equal((await fetch(base+'me',{headers})).status,401)
 })
+
+test('UPI requires matched owner review, GPS pin survives assignment, prepaid delivery skips cash',async()=>{
+ const {checkout,transition,visible}=await import('../orders.js')
+ const tx=memory()
+ await seed(tx)
+ const user={_id:'c',role:'customer'},owner={_id:'o',role:'owner'},driver={_id:'d',name:'Rider',role:'driver',active:true}
+ const gps={lat:14.466,lng:75.923,accuracy:9}
+ const make=key=>tx(async db=>{
+  await db.put('users',driver)
+  const p=await db.get('items','CS-VEL-ROS')
+  return checkout(db,user,{method:'UPI',key,fee:2500,address:{name:'A',street:'Street',phone:'9000000003',pin:'577002',gps},items:[{sku:p._id,price:p.price,qty:1}]})
+ })
+ const one=await make('a'),two=await make('b')
+ const step=(status,who=owner,data={},o=one)=>tx(db=>transition(db,who,o._id,{status,...data}))
+ const ref={utr:'123456789012'}
+ assert.equal(visible(one,user).qr,undefined)
+ assert.match(visible(await step('Accepted'),user).qr,/^data:image/)
+ await assert.rejects(step('Packed'))
+ await assert.rejects(step('Submit UTR',user,{utr:'123'}))
+ await step('Submit UTR',user,ref)
+ await assert.rejects(step('Verify UPI',user,ref))
+ await step('Accepted',owner,{},two)
+ await assert.rejects(step('Submit UTR',user,ref,two))
+ await step('Dispute UTR',owner,ref)
+ const fixed={utr:'234567890123'}
+ await step('Submit UTR',user,fixed)
+ await assert.rejects(step('Verify UPI',owner,ref))
+ await step('Verify UPI',owner,fixed)
+ await step('Packed')
+ const route=visible(await step('Assigned',owner,{driver:'d'}),driver)
+ assert.deepEqual(route.address.gps,gps)
+ assert.equal(route.utr,undefined)
+ const {otp}=await step('On the way',driver)
+ assert.equal((await step('Delivered',driver,{otp})).cash,'Not applicable')
+})
