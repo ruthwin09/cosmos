@@ -110,7 +110,7 @@ function Shop(){
  }
  const valid=selection&&items.length===Object.keys(bag).length&&selection.every(p=>bag[p._id]<=p.stock)
  return <>
- <div className="strip"><Truck size={16}/>{store?.open===false?'Ordering is paused · Browse the collection':'Cash on delivery in Davangere'}{store?.open&&'   ·   '+store.minutes+' min estimated delivery'}</div>
+ <div className="strip"><Truck size={16}/>{store?.open===false?'Ordering is paused · Browse the collection':'COD or UPI in Davangere'}{store?.open&&'   ·   '+store.minutes+' min estimated delivery'}</div>
  <header className="top wrap">
   <a href="/" className="logo">COSMOS</a>
   <button className="city" onClick={()=>open('area')}><MapPin/> Davangere</button>
@@ -125,7 +125,7 @@ function Shop(){
  {detail&&<section className="detail"><Photo key={sku} p={detail}/><div>
   <div className="between"><b className="brand">{detail.brand}</b>{heart(detail)}</div>
   <h1>{clean(detail.name)}</h1><p>{clean(detail.variant)}</p>
-  <h2>{money(detail.price)}</h2><p>{detail.stock?'In stock':'Out of stock'} · Cash on delivery</p>
+  <h2>{money(detail.price)}</h2><p>{detail.stock?'In stock':'Out of stock'} · COD or UPI</p>
   <button className="primary" disabled={!detail.stock} onClick={()=>{add(detail);open('cart')}}><ShoppingBag/> Add to bag</button>
   <div className="row share"><Share p={detail}/><button onClick={async()=>{try{await navigator.clipboard.writeText(link(detail));say('Link copied')}catch{window.prompt('Copy product link',link(detail))}}}><Copy/> Copy link</button></div>
   <button onClick={()=>open('area')}><MapPin/> Check delivery PIN codes</button>

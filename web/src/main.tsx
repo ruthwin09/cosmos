@@ -8,7 +8,7 @@ import {api,money,host,form,embedded} from './client'
 import './style.css'
 
 type User={_id:string,phone:string,name:string,role:string}
-type Order={_id:string,status:string,cash:string,total:number,driverName?:string,address?:{name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
+type Order={payment?:string,utr?:string,_id:string,status:string,cash:string,total:number,driverName?:string,address?:{gps?:{lat:number,lng:number},name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
 function Desk(){
  const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
@@ -78,19 +78,24 @@ function Desk(){
  return <section key={o._id}><div className="row"><small>{o._id}</small><em>{s}</em></div>
  <h2>{a?.name||'Completed delivery'} · {money(o.total)}</h2>
  {a&&<><p>{a.street} · {a.pin}</p><p>{a.note}</p>{active&&<div className="row"><a href={'tel:'+a.phone}>Call {a.phone}</a>
- {!admin&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(a.street+', '+a.pin+', India')}>Navigate ↗</a>}</div>}</>}
+ {!admin&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(a.gps?a.gps.lat+','+a.gps.lng:a.street+', Davangere, Karnataka '+a.pin+', India')}>{a.gps?'Navigate to GPS pin':'Approximate address'} ↗</a>}</div>}</>}
  <hr/>{o.items.map((i,k)=><p key={k}>{i.qty} × {i.name} · {i.variant} <small>{i.sku}</small></p>)}<hr/>
- <p>Cash · {o.cash} {o.driverName&&' / '+o.driverName}</p>
+ <p>{o.payment?'UPI · '+o.payment:'Cash · '+o.cash} {o.driverName&&' / '+o.driverName}</p>
+ {admin&&o.utr&&<p>UTR <b>{o.utr}</b></p>}
+ {admin&&o.payment==='Pending verification'&&<div>
+ <p>Check the exact amount and UTR in the receiving bank account before confirming.</p>
+ <button disabled={busy} onClick={()=>confirm('Confirmed credit of '+money(o.total)+' for UTR '+o.utr+' in your bank?')&&update(o,'Verify UPI',{utr:o.utr})}>Verify payment</button>
+ <button disabled={busy} onClick={()=>confirm('Ask for a corrected UTR?')&&update(o,'Dispute UTR',{utr:o.utr})}>Request correction</button></div>}
  {admin?<><div className="row">
  {s==='Placed'&&<>{btn('Accepted')}{btn('Rejected')}</>}
- {s==='Accepted'&&btn('Packed')}
- {['Packed','Assigned','Accepted'].includes(s)&&btn('Cancelled')}
+ {s==='Accepted'&&(!o.payment||o.payment==='Paid')&&btn('Packed')}
+ {['Packed','Assigned','Accepted'].includes(s)&&o.payment!=='Pending verification'&&btn('Cancelled')}
  {o.cash==='Collected'&&<button disabled={busy} onClick={()=>confirm('Received '+money(o.total)+' from driver?')&&update(o,'Settled')}>Confirm handover</button>}</div>
  {['Packed','Assigned'].includes(s)&&<form onSubmit={e=>update(o,'Assigned',form(e))}><select name="driver" required defaultValue=""><option value="">Choose driver</option>{drivers.map(d=><option value={d._id} key={d._id}>{d.name}</option>)}</select><button disabled={busy}>{s==='Assigned'?'Reassign':'Assign'}</button></form>}</>:<>
  {s==='Assigned'&&<button disabled={busy} onClick={()=>update(o,'On the way')}>Picked up · start delivery</button>}
  {s==='On the way'&&btn('Arriving soon')}
  {['On the way','Arriving soon'].includes(s)&&<form onSubmit={e=>update(o,'Delivered',{otp:form(e).otp,collected:true})}>
- <label><input type="checkbox" required/> Collected {money(o.total)} in cash</label>
+ {o.payment?<p>Prepaid · Do not collect cash</p>:<label><input type="checkbox" required/> Collected {money(o.total)} in cash</label>}
  <input name="otp" inputMode="numeric" required pattern="[0-9]{6}" placeholder="Customer delivery code"/>
  <button disabled={busy}>Verify & complete</button></form>}
  {active&&<button className="light" onClick={()=>{const note=prompt('Confirm products returned to store. Reason?');if(note)void update(o,'Failed',{note})}}>Report failed delivery</button>}</>}
