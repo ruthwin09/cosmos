@@ -1,3 +1,6 @@
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:file_picker/file_picker.dart';
 import 'timeline.dart';
 import 'rider.dart';
 
@@ -22,11 +25,17 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 part 'partner.dart';
+part 'owner.dart';
 
 typedef RowData = Map<String, dynamic>;
 const rose = Color(0xff86243d);
 const ink = Color(0xff341521);
 String money(num n) => '₹${(n / 100).toStringAsFixed(n % 100 == 0 ? 0 : 2)}';
+
+class SessionExpired implements Exception {
+  @override
+  String toString() => 'Please sign in again.';
+}
 
 class StoreApi {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
@@ -49,6 +58,7 @@ class StoreApi {
     final data = jsonDecode(
       await utf8.decodeStream(res).timeout(const Duration(seconds: 15)),
     );
+    if (res.statusCode == 401 && token != null) throw SessionExpired();
     if (res.statusCode >= 400) throw Exception(data['message']);
     return data;
   }
@@ -114,11 +124,15 @@ class _Shop extends State<Shop> {
       more = false,
       signup = false,
       savedOnly = false;
-  Timer? debounce, poll;
+  Timer? debounce, poll, retrySignIn;
+  bool hidePassword = true, restoring = false;
   @override
   void initState() {
     super.initState();
-    if (widget.source == null) unawaited(restore());
+    if (widget.source == null) {
+      restoring = true;
+      unawaited(restore());
+    }
     load();
     poll = Timer.periodic(const Duration(seconds: 12), (_) {
       if ((tab == 2 || tab == 4) && user.isNotEmpty && !busy) track();
@@ -129,6 +143,7 @@ class _Shop extends State<Shop> {
   void dispose() {
     debounce?.cancel();
     alerts.stop();
+    retrySignIn?.cancel();
     poll?.cancel();
     api.client.close(force: true);
     for (final c in [search, phone, password, name, street, pin, note]) {
@@ -619,13 +634,25 @@ class _Shop extends State<Shop> {
                     icon: const Icon(Icons.share_outlined),
                     label: const Text('Share on WhatsApp'),
                     onPressed: () async {
-                      final link = Uri.parse(StoreApi.base).replace(pathSegments: ['p', p['_id']]);
-                      final text = "${p['brand']} · ${p['name']} (${p['variant']})\n$link";
+                      final link = Uri.parse(
+                        StoreApi.base,
+                      ).replace(pathSegments: ['p', p['_id']]);
+                      final text =
+                          "${p['brand']} · ${p['name']} (${p['variant']})\n$link";
                       try {
-                        if (await launchUrl(Uri.https('wa.me','/',{'text':text}),mode:LaunchMode.externalApplication)) return;
+                        if (await launchUrl(
+                          Uri.https('wa.me', '/', {'text': text}),
+                          mode: LaunchMode.externalApplication,
+                        ))
+                          return;
                       } catch (_) {}
-                      await Clipboard.setData(ClipboardData(text:link.toString()));
-                      if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Product link copied')));
+                      await Clipboard.setData(
+                        ClipboardData(text: link.toString()),
+                      );
+                      if (ctx.mounted)
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(content: Text('Product link copied')),
+                        );
                     },
                   ),
                   Wrap(
@@ -1026,9 +1053,32 @@ class _Shop extends State<Shop> {
     padding: const EdgeInsets.symmetric(vertical: 5),
     child: TextField(
       controller: c,
-      obscureText: secret,
+      obscureText: secret && hidePassword,
+      autofillHints: secret
+          ? [signup ? AutofillHints.newPassword : AutofillHints.password]
+          : c == phone
+          ? [AutofillHints.telephoneNumberNational]
+          : null,
       keyboardType: numeric ? TextInputType.phone : TextInputType.text,
-      decoration: InputDecoration(labelText: label),
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: secret
+            ? const Icon(Icons.lock_outline)
+            : c == phone
+            ? const Icon(Icons.phone_outlined)
+            : null,
+        suffixIcon: secret
+            ? IconButton(
+                tooltip: hidePassword ? 'Show password' : 'Hide password',
+                onPressed: () => setState(() => hidePassword = !hidePassword),
+                icon: Icon(
+                  hidePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+              )
+            : null,
+      ),
     ),
   );
   Widget button(String label, Future<void> Function() fn) => Padding(
@@ -1040,21 +1090,30 @@ class _Shop extends State<Shop> {
   );
   static const vault = FlutterSecureStorage();
   Future<void> restore() async {
+    if (!mounted || user.isNotEmpty) return;
     try {
       final token = await vault.read(key: 'session');
-      if (token == null || !mounted || busy || user.isNotEmpty) return;
+      if (token == null || !mounted || user.isNotEmpty) return;
       final probe = StoreApi()..token = token;
       try {
-        final profile = await probe.request('me');
+        final result = await probe.request('me');
         if (mounted && !busy && user.isEmpty) {
-          await signedIn({'token': token, 'user': profile}, persist: false);
-          if (mounted) setState(() {});
+          await signedIn({'token': token, 'user': result}, persist: false);
+        } else if (mounted && user.isEmpty) {
+          retrySignIn = Timer(const Duration(seconds: 3), restore);
         }
       } finally {
-        probe.client.close();
+        probe.client.close(force: true);
       }
+    } on SessionExpired {
+      await vault.delete(key: 'session');
     } catch (_) {
-      /* Signed out or offline. Manual sign-in remains available. */
+      if (mounted && user.isEmpty) {
+        issue = 'Unable to restore your account. Retrying when online.';
+        retrySignIn = Timer(const Duration(seconds: 12), restore);
+      }
+    } finally {
+      if (mounted) setState(() => restoring = false);
     }
   }
 
@@ -1066,8 +1125,9 @@ class _Shop extends State<Shop> {
     ).join();
     final challenge = sha256.convert(utf8.encode(verifier)).toString();
     const scheme = 'com.cosmosshop.cosmos';
-    final url = Uri.parse(StoreApi.base)
-        .replace(path: '/customer.html', fragment: challenge);
+    final url = Uri.parse(
+      StoreApi.base,
+    ).replace(path: '/customer.html', fragment: challenge);
     if (url.scheme != 'https')
       throw Exception('Google sign-in requires a secure store connection.');
     try {
@@ -1083,6 +1143,7 @@ class _Shop extends State<Shop> {
       await signedIn(
         await api.request('auth/customer/exchange', {
           'mobileRoles': true,
+          'ownerDesk': true,
           'verifier': verifier,
           'code': code,
         }),
@@ -1094,9 +1155,12 @@ class _Shop extends State<Shop> {
   }
 
   Future<void> signedIn(RowData r, {bool persist = true}) async {
-    if (!['driver', 'customer'].contains(r['user']['role']))
+    if (!['driver', 'owner', 'customer'].contains(r['user']['role']))
       throw Exception('Please use the staff dashboard.');
     if (!mounted) return;
+    retrySignIn?.cancel();
+    issue = '';
+    hidePassword = true;
     api.token = r['token'];
     if (persist && widget.source == null) {
       try {
@@ -1107,7 +1171,7 @@ class _Shop extends State<Shop> {
     }
     if (!mounted) return;
     user = r['user'];
-    if (user['role'] == 'driver') {
+    if (user['role'] != 'customer') {
       tab = 0;
       cart.clear();
       orders = [];
@@ -1147,65 +1211,87 @@ class _Shop extends State<Shop> {
     if (tab == 2 || tab == 4) await track();
   }
 
-  Widget login() => ListView(
-    children: [
-      panel([
-        const Icon(Icons.person_outline_rounded, color: Colors.white, size: 40),
-        const SizedBox(height: 10),
-        const Center(
+  Widget login() => AutofillGroup(
+    child: ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(6, 14, 6, 30),
+      children: [
+        Center(
           child: Text(
-            'Your COSMOS',
-            style: TextStyle(
-              color: Colors.white,
+            signup ? 'Create your account' : 'Welcome back',
+            style: const TextStyle(
+              fontSize: 29,
+              fontWeight: FontWeight.w600,
               fontFamily: 'serif',
-              fontSize: 27,
+              color: ink,
             ),
           ),
         ),
         const SizedBox(height: 6),
         const Text(
-          'Track deliveries, save favourites and manage your addresses.',
+          'Save favourites and follow your orders.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white),
+          style: TextStyle(color: Colors.black54),
         ),
-      ], dark: true),
-      title(signup ? 'Create your account' : 'Welcome back'),
-      const Text(
-        'Riders: continue with your approved Google account.',
-        textAlign: TextAlign.center,
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: busy ? null : () => run(googleLogin),
-        icon: const Icon(Icons.account_circle_outlined),
-        label: const Text('Continue with Google'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size(44, 50)),
-      ),
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: Center(child: Text('or use your mobile number')),
-      ),
-      if (signup) field(name, 'Full name'),
-      field(phone, 'Mobile number', numeric: true),
-      field(password, 'Password · 8+ characters', secret: true),
-      button(signup ? 'Register' : 'Sign in', () async {
-        final b = {
-          'phone': phone.text.trim(),
-          'name': name.text.trim(),
-          'password': password.text.trim(),
-        };
-        if (signup) {
-          await api.request('auth/signup', b);
-          signup = false;
-        }
-        final r = await api.request('auth/login', b);
-        await signedIn(r);
-      }),
-      TextButton(
-        onPressed: () => setState(() => signup = !signup),
-        child: Text(signup ? 'Already registered? Sign in' : 'Create account'),
-      ),
-    ],
+        const SizedBox(height: 18),
+        OutlinedButton.icon(
+          onPressed: busy ? null : () => run(googleLogin),
+          icon: const Icon(Icons.account_circle_outlined),
+          label: const Text('Continue with Google'),
+          style: OutlinedButton.styleFrom(
+            backgroundColor: Colors.white,
+            minimumSize: const Size(44, 50),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Owners and riders use their approved Google account.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: Colors.black54),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              Expanded(child: Divider()),
+              Text('   or use your phone   '),
+              Expanded(child: Divider()),
+            ],
+          ),
+        ),
+        if (signup) field(name, 'Full name'),
+        field(phone, 'Mobile number', numeric: true),
+        field(
+          password,
+          signup ? 'Password · 8+ characters' : 'Password',
+          secret: true,
+        ),
+        button(signup ? 'Register' : 'Sign in', () async {
+          final b = {
+            'phone': phone.text.trim(),
+            'name': name.text.trim(),
+            'password': password.text.trim(),
+          };
+          if (signup) {
+            await api.request('auth/signup', b);
+            signup = false;
+          }
+          final r = await api.request('auth/login', b);
+          await signedIn(r);
+        }),
+        TextButton(
+          onPressed: () => setState(() {
+            signup = !signup;
+            hidePassword = true;
+            password.clear();
+            issue = '';
+          }),
+          child: Text(
+            signup ? 'Already registered? Sign in' : 'Create account',
+          ),
+        ),
+      ],
+    ),
   );
   Future<void> save(RowData p) => run(() async {
     final ids = List<String>.from(user['saved']);
@@ -2022,16 +2108,14 @@ class _Shop extends State<Shop> {
             ),
           ),
           if (event != null)
-            Text(
-              timeLabel(event['at']),
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text(timeLabel(event['at']), style: const TextStyle(fontSize: 12)),
         ],
       ),
     );
   }
 
   Future<void> signOut() async {
+    retrySignIn?.cancel();
     try {
       await api.request('logout', {});
     } finally {
@@ -2057,7 +2141,9 @@ class _Shop extends State<Shop> {
   }
 
   @override
-  Widget build(BuildContext context) => user['role'] == 'driver'
+  Widget build(BuildContext context) => user['role'] == 'owner'
+      ? OwnerDesk(api: api, onExit: () => run(signOut))
+      : user['role'] == 'driver'
       ? PartnerDesk(api: api, profile: user, onExit: () => run(signOut))
       : Scaffold(
           appBar: AppBar(
@@ -2118,7 +2204,11 @@ class _Shop extends State<Shop> {
                           : tab == 1
                           ? bag()
                           : user.isEmpty
-                          ? login()
+                          ? (restoring
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : login())
                           : tab == 2
                           ? history()
                           : tab == 4
