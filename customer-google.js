@@ -20,21 +20,21 @@ export function customerGoogle(tx){
     subject:clean(claims.sub,255),email:clean(claims.email,254),name:String(claims.name||claims.email).trim().slice(0,60)||'Customer'})
   return {code}
  }
- async function exchange({code,verifier,mobileRoles}){
+ async function exchange({code,verifier,mobileRoles,ownerDesk}){
   const key=digest(clean(code,64)),item=pending.get(key)
   check(item?.until>Date.now()&&digest(clean(verifier,64))===item.challenge,'Sign-in expired. Please try again.',401)
   pending.delete(key)
   const user=await tx(async db=>{
-   // Older customer-only apps cannot display rider sessions.
+   // Older customer-only apps cannot display staff sessions.
    if(mobileRoles===true){
-    const rider=await db.get('users','google:'+item.email.toLowerCase())
-    if(rider?.active&&rider.managed&&rider.role==='driver'){
-     check(!rider.subject||rider.subject===item.subject,'Google account mismatch. Contact your administrator.',403)
-     if(!rider.subject){
-      rider.subject=item.subject
-      await db.put('users',rider)
+    const staffMember=await db.get('users','google:'+item.email.toLowerCase())
+    if(staffMember?.active&&staffMember.managed&&(staffMember.role==='driver'||(ownerDesk===true&&staffMember.role==='owner'))){
+     check(!staffMember.subject||staffMember.subject===item.subject,'Google account mismatch. Contact your administrator.',403)
+     if(!staffMember.subject){
+      staffMember.subject=item.subject
+      await db.put('users',staffMember)
      }
-     return rider
+     return staffMember
     }
    }
    const existing=await db.get('users',item.id)

@@ -225,6 +225,11 @@ test('mobile Google routing checks managed rider grant, subject, role and revoca
  assert.equal((await login()).user.role,'customer')
  await tx(async db=>db.put('users',{...await db.get('users',id),active:true,role:'owner'}))
  assert.equal((await login()).user.role,'customer')
+ const owner=await exchange({...grant(claims,nonce),verifier,mobileRoles:true,ownerDesk:true})
+ assert.equal(owner.user.role,'owner')
+ await assert.rejects(exchange({...grant({...claims,sub:'other'},nonce),verifier,mobileRoles:true,ownerDesk:true}))
+ await tx(async db=>db.put('users',{...await db.get('users',id),active:false,version:3}))
+ await assert.rejects(session(tx,owner.token))
 })
 
 test('public product links respect exact SKUs, visibility and private stock fields',async t=>{
@@ -247,4 +252,37 @@ test('public product links respect exact SKUs, visibility and private stock fiel
  })
  assert.equal((await fetch(base+path)).status,404)
  assert.equal((await fetch(base+'/api/products/UNKNOWN')).status,404)
+})
+
+test('customer sessions survive the old cutoff and can be revoked, staff sessions expire',async()=>{
+ const {issue,session,logout}=await import('../auth.js')
+ const tx=memory()
+ await seed(tx)
+ for(const id of ['9000000003','9000000004']){
+  const u=await tx(db=>db.get('users',id))
+  const {token}=await issue(tx,u)
+  const key=createHash('sha256').update(token).digest('hex')
+  const row=await tx(db=>db.get('sessions',key))
+  if(u.role==='customer')assert.equal(row.until,null)
+  else assert.ok(row.until>Date.now()&&row.until<=Date.now()+7*86400000)
+  await logout(tx,token)
+  await assert.rejects(session(tx,token))
+ }
+})
+test('browser customer session requires the shop header and logout invalidates it',async t=>{
+ const tx=memory();await seed(tx)
+ const server=api(tx)
+ await new Promise(r=>server.listen(0,'127.0.0.1',r))
+ t.after(()=>server.close())
+ const base='http://127.0.0.1:'+server.address().port+'/api/'
+ const headers={'Content-Type':'application/json','X-Cosmos-Shop':'1'}
+ const res=await fetch(base+'auth/login',{method:'POST',headers,body:JSON.stringify({phone:'9000000003',password:'cosmos-demo'})})
+ assert.equal((await res.json()).token,undefined)
+ const cookie=res.headers.get('set-cookie')
+ assert.match(cookie,/HttpOnly/)
+ headers.Cookie=cookie.split(';')[0]
+ assert.equal((await fetch(base+'me',{headers:{Cookie:headers.Cookie}})).status,401)
+ assert.equal((await fetch(base+'me',{headers})).status,200)
+ assert.equal((await fetch(base+'logout',{headers,method:'POST',body:'{}'})).status,200)
+ assert.equal((await fetch(base+'me',{headers})).status,401)
 })
