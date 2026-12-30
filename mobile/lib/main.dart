@@ -129,6 +129,8 @@ class _Shop extends State<Shop> {
   @override
   void initState() {
     super.initState();
+    street.addListener(changedAddress);
+    pin.addListener(changedAddress);
     if (widget.source == null) {
       restoring = true;
       unawaited(restore());
@@ -671,9 +673,7 @@ class _Shop extends State<Shop> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    p['stock'] == 0
-                        ? 'Out of stock'
-                        : 'In stock · Cash on delivery',
+                    p['stock'] == 0 ? 'Out of stock' : 'In stock · COD or UPI',
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -962,7 +962,7 @@ class _Shop extends State<Shop> {
                         Flexible(
                           child: Text(
                             store['open'] == true
-                                ? "About ${store['minutes']} min   ·   Cash on delivery"
+                                ? "About ${store['minutes']} min   ·   COD or UPI"
                                 : 'Store currently closed',
                             style: const TextStyle(color: ink, fontSize: 13),
                           ),
@@ -1299,9 +1299,17 @@ class _Shop extends State<Shop> {
     user = await api.request('me', {'saved': ids}, 'PUT');
   });
   bool locationAsked = false;
+  Position? fix;
+  bool usePin = false, upi = false;
+  void changedAddress() {
+    if (usePin && mounted) setState(() => usePin = false);
+  }
+
   String locationHint = '';
   Future<void> locate() async {
     locationAsked = true;
+    fix = null;
+    usePin = false;
     await run(() async {
       setState(() => locationHint = 'Finding your delivery address…');
       try {
@@ -1321,10 +1329,14 @@ class _Shop extends State<Shop> {
         }
         final position = await Geolocator.getCurrentPosition(
           locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
+            accuracy: LocationAccuracy.best,
             timeLimit: Duration(seconds: 15),
           ),
         );
+        if (position.accuracy > 0 &&
+            position.accuracy <= 50 &&
+            DateTime.now().difference(position.timestamp).inSeconds.abs() < 60)
+          fix = position;
         final places = await placemarkFromCoordinates(
           position.latitude,
           position.longitude,
@@ -1346,8 +1358,9 @@ class _Shop extends State<Shop> {
         if (line.isEmpty) throw StateError('No street');
         street.text = line;
         pin.text = place.postalCode?.trim() ?? '';
-        locationHint =
-            'Check the PIN and add your house or flat number before ordering.';
+        locationHint = fix == null
+            ? 'Weak GPS. Retry outdoors or enter your address manually.'
+            : 'Check the PIN and add your house or flat number before ordering.';
       } catch (e) {
         locationHint = e.toString().startsWith('Exception: ')
             ? message(e)
@@ -1370,7 +1383,11 @@ class _Shop extends State<Shop> {
         ActionChip(
           label: Text(a['street'], overflow: TextOverflow.ellipsis),
           onPressed: () {
-            setState(() => locationHint = '');
+            setState(() {
+              locationHint = '';
+              fix = null;
+              usePin = false;
+            });
             street.text = a['street'];
             pin.text = a['pin'];
           },
@@ -1378,6 +1395,15 @@ class _Shop extends State<Shop> {
       field(name, 'Name'),
       field(street, 'House, street, landmark, city'),
       field(pin, 'PIN code', numeric: true),
+      if (fix != null)
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: usePin,
+          onChanged: busy ? null : (v) => setState(() => usePin = v == true),
+          title: Text(
+            'I am at the delivery address. Send this GPS pin to the rider (accuracy about ${fix!.accuracy.ceil()} m).',
+          ),
+        ),
       TextButton(
         onPressed: busy
             ? null
@@ -1536,16 +1562,37 @@ class _Shop extends State<Shop> {
             address(),
             field(phone, 'Delivery mobile number', numeric: true),
             field(note, 'Delivery instructions (optional)'),
-            Text("Pay ${money(sum + fee)} in cash when your order arrives."),
-            button('Place COD order', () async {
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('COD')),
+                ButtonSegment(value: true, label: Text('UPI QR')),
+              ],
+              selected: {upi},
+              onSelectionChanged: busy
+                  ? null
+                  : (s) => setState(() => upi = s.first),
+            ),
+            Text(
+              upi
+                  ? 'Pay ${money(sum + fee)} in Orders after store approval.'
+                  : 'Pay ${money(sum + fee)} on delivery.',
+            ),
+            button(upi ? 'Place UPI order' : 'Place COD order', () async {
               if (key.isEmpty)
                 key =
                     '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 30)}';
               final result = await api.request('orders', {
                 'key': key,
+                'method': upi ? 'UPI' : 'COD',
                 'fee': fee,
                 'address': {
                   'name': name.text,
+                  if (usePin && fix != null)
+                    'gps': {
+                      'lat': fix!.latitude,
+                      'lng': fix!.longitude,
+                      'accuracy': fix!.accuracy,
+                    },
                   'street': street.text,
                   'pin': pin.text,
                   'note': note.text,
@@ -1563,6 +1610,8 @@ class _Shop extends State<Shop> {
               });
               cart.clear();
               key = '';
+              fix = null;
+              usePin = false;
               orders = [result];
               tab = 4;
               note.clear();
@@ -1570,6 +1619,81 @@ class _Shop extends State<Shop> {
               await load();
             }),
           ],
+        ],
+      ],
+    );
+  }
+
+  Widget payment(RowData o) {
+    final qr = o['qr'] as String?;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          "UPI · ${money(o['total'])} · ${o['payment']}",
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        if (o['utr'] != null) SelectableText("UTR ${o['utr']}"),
+        if (qr != null) ...[
+          if (o['payment'] == 'Check UTR')
+            const Text('Check the reference. Do not pay twice.')
+          else ...[
+            Image.memory(
+              base64Decode(qr.split(',').last),
+              height: 235,
+              fit: BoxFit.contain,
+            ),
+            const SelectableText(
+              'SHILPA RUDRAPPA KOMPANNAVAR\nkompannavar@nyes',
+            ),
+            TextButton(
+              onPressed: () async {
+                await FilePicker.platform.saveFile(
+                  fileName: "${o['_id']}.png",
+                  bytes: base64Decode(qr.split(',').last),
+                );
+              },
+              child: const Text('Save QR for your UPI app'),
+            ),
+          ],
+          button('Enter UTR', () async {
+            String ref = '';
+            final utr = await showDialog<String>(
+              context: context,
+              builder: (ctx) => StatefulBuilder(
+                builder: (ctx, update) => AlertDialog(
+                  title: const Text('UPI reference'),
+                  content: TextField(
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    maxLength: 12,
+                    decoration: const InputDecoration(
+                      labelText: '12-digit UTR',
+                    ),
+                    onChanged: (v) => update(() => ref = v.trim()),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: RegExp(r'^[0-9]{12}$').hasMatch(ref)
+                          ? () => Navigator.pop(ctx, ref)
+                          : null,
+                      child: const Text('Submit for review'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+            if (utr == null) return;
+            await api.request("orders/${o['_id']}", {
+              'status': 'Submit UTR',
+              'utr': utr,
+            });
+            await track();
+          }),
         ],
       ],
     );
@@ -1650,7 +1774,10 @@ class _Shop extends State<Shop> {
                 children: [
                   Text(o['_id']),
                   title(o['status']),
-                  Text("COD · ${money(o['total'])} · ${o['cash']}"),
+                  if (o["payment"] != null)
+                    payment(o)
+                  else
+                    Text("COD · ${money(o['total'])} · ${o['cash']}"),
                   if (o['status'] == 'Delivered')
                     panel([RiderRoute(status: 'Delivered')], dark: true),
                   for (final p in o['items']) orderProduct(p),
@@ -1993,7 +2120,9 @@ class _Shop extends State<Shop> {
           for (final o in active) ...[
             panel([
               Text(
-                'CASH ON DELIVERY   ·   ${money(o['total'])}',
+                o['payment'] != null
+                    ? 'UPI · ${money(o['total'])}'
+                    : 'CASH ON DELIVERY   ·   ${money(o['total'])}',
                 style: kicker.copyWith(color: const Color(0xffffd4df)),
               ),
               const SizedBox(height: 8),
@@ -2014,6 +2143,7 @@ class _Shop extends State<Shop> {
               ),
             ], dark: true),
             panel([
+              if (o['payment'] != null) payment(o),
               const Text('DELIVERY PROGRESS', style: kicker),
               const SizedBox(height: 8),
               for (final stage in stages)
@@ -2050,7 +2180,7 @@ class _Shop extends State<Shop> {
             const SizedBox(height: 12),
             Text(
               store['open'] == true
-                  ? 'Usually ${store['minutes']} minutes · Cash on delivery'
+                  ? 'Usually ${store['minutes']} minutes · COD or UPI'
                   : 'Store currently closed',
             ),
             Text(
@@ -2131,6 +2261,9 @@ class _Shop extends State<Shop> {
       cart.clear();
       key = '';
       savedOnly = false;
+      fix = null;
+      usePin = false;
+      upi = false;
       locationAsked = false;
       locationHint = '';
       for (final c in [name, street, pin, note, phone, password]) {

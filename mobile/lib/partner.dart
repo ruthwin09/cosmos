@@ -134,7 +134,9 @@ class _PartnerDeskState extends State<PartnerDesk> {
                         onChanged: (b) => update(() => accepted = b == true),
                         title: Text(
                           complete
-                              ? "I collected ${money(order['total'])} in cash"
+                              ? order["payment"] == "Paid"
+                                    ? "Prepaid - no cash collected"
+                                    : "I collected ${money(order['total'])} in cash"
                               : 'I returned the items to the store',
                         ),
                       ),
@@ -184,8 +186,9 @@ class _PartnerDeskState extends State<PartnerDesk> {
         );
     } catch (e) {
       if (mounted)
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(describe(e))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(describe(e))));
     } finally {
       if (mounted)
         setState(() {
@@ -260,12 +263,16 @@ class _PartnerDeskState extends State<PartnerDesk> {
                     onPressed: () => open(
                       Uri.https('www.google.com', '/maps/dir/', {
                         'api': '1',
-                        'destination': "${a['street']}, ${a['pin']}, India",
+                        'destination': a['gps'] != null
+                            ? "${a['gps']['lat']},${a['gps']['lng']}"
+                            : "${a['street']}, Davangere, Karnataka ${a['pin']}, India",
                         'travelmode': 'driving',
                       }),
                     ),
                     icon: const Icon(Icons.near_me_outlined),
-                    label: const Text('Navigate'),
+                    label: Text(
+                      a['gps'] == null ? 'Approx. address' : 'Navigate',
+                    ),
                   ),
                 ],
               ),
@@ -275,7 +282,9 @@ class _PartnerDeskState extends State<PartnerDesk> {
               Text("${p['qty']} × ${p['name']} · ${p['variant']}"),
             const SizedBox(height: 12),
             Text(
-              active
+              order["payment"] == "Paid"
+                  ? "UPI paid - do not collect cash"
+                  : active
                   ? "Collect ${money(order['total'])} on delivery"
                   : "Cash · ${order['cash']}",
               style: const TextStyle(fontWeight: FontWeight.w600),
