@@ -1,3 +1,4 @@
+import 'timeline.dart';
 import 'rider.dart';
 
 import 'package:geolocator/geolocator.dart';
@@ -654,18 +655,6 @@ class _Shop extends State<Shop> {
                         : () {
                             quantity(p, (cart[p['_id']]?['qty'] ?? 0) + 1);
                             Navigator.pop(ctx);
-                            ScaffoldMessenger.of(context)
-                              ..clearSnackBars()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: Text("${p['name']} added"),
-                                  behavior: SnackBarBehavior.floating,
-                                  action: SnackBarAction(
-                                    label: 'View bag',
-                                    onPressed: () => setState(() => tab = 1),
-                                  ),
-                                ),
-                              );
                           },
                     child: Text(
                       full
@@ -1580,10 +1569,7 @@ class _Shop extends State<Shop> {
                     panel([RiderRoute(status: 'Delivered')], dark: true),
                   for (final p in o['items']) orderProduct(p),
                   const Divider(),
-                  for (final h in o['history'])
-                    Text(
-                      "✓  ${h['status']}   ${DateTime.fromMillisecondsSinceEpoch(h['at']).toString().substring(0, 16)}",
-                    ),
+                  OrderTimeline(o['history']),
                   if (o['otp'] != null) ...[
                     title("Delivery code · ${o['otp']}"),
                     const Text('Share only when receiving your items.'),
@@ -2037,9 +2023,7 @@ class _Shop extends State<Shop> {
           ),
           if (event != null)
             Text(
-              TimeOfDay.fromDateTime(
-                DateTime.fromMillisecondsSinceEpoch(event['at']),
-              ).format(context),
+              timeLabel(event['at']),
               style: const TextStyle(fontSize: 12),
             ),
         ],

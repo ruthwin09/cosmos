@@ -220,7 +220,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Add to bag'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('View bag'));
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.tap(find.textContaining('Go to bag'));
       await tester.pumpAndSettle();
       expect(find.text('Cherry'), findsOneWidget);
       expect(tester.takeException(), isNull);
