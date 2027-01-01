@@ -1,3 +1,4 @@
+import {gzipSync} from 'node:zlib'
 import {shopRoutes} from './shop-routes.js'
 import {resolvePhotos} from './retailer.js'
 import {customerRoutes} from './customer-google.js'
@@ -32,6 +33,20 @@ export function api(tx){
  app.use('/api',rateLimit({windowMs:60000,limit:240}))
  app.use('/api/auth',rateLimit({windowMs:60000,limit:15}))
  app.use(express.static('web/dist'))
+ // Cache only anonymous catalogue responses. Share concurrent misses.
+ const publicPages=new Map()
+ async function cached(key,read){
+  const prior=publicPages.get(key)
+  if(prior && prior.until>Date.now())return prior.value
+  if(publicPages.size>=48)publicPages.delete(publicPages.keys().next().value)
+  const entry={until:Date.now()+30000,value:Promise.resolve().then(read)}
+  publicPages.set(key,entry)
+  try{return await entry.value}
+  catch(error){
+   if(publicPages.get(key)===entry)publicPages.delete(key)
+   throw error
+  }
+ }
  const route=(method,path,roles,fn)=>app[method](path,async(req,res,next)=>{
   try{
    const browser=req.get('X-Cosmos-Shop')==='1'&&(!req.get('Origin')||req.get('Origin')===origin||req.get('Sec-Fetch-Site')==='same-origin')
@@ -41,7 +56,18 @@ export function api(tx){
    if(browser&&path==='/api/logout')res.clearCookie('cosmosShop',options)
    const u=roles?await session(tx,token):null
    if(roles&&roles!=='*')check(roles===u.role||(roles==='store'&&['owner','admin'].includes(u.role)),'Forbidden',403)
-   const data=await fn(req.body||{},u,req.query,req.params.id,token)
+   const execute=()=>fn(req.body||{},u,req.query,req.params.id,token)
+   const shared=method==='get'&&!roles&&['/api/products','/api/store','/api/categories'].includes(path)
+   const data=shared&&req.originalUrl.length<=512?await cached(req.originalUrl,execute):await execute()
+   if(method!=='get')publicPages.clear()
+   if(shared){
+    res.vary('Accept-Encoding').set('Cache-Control','no-store')
+    const body=JSON.stringify(data)
+    if(body.length>1024&&req.acceptsEncodings('gzip')) {
+     res.type('json').set('Content-Encoding','gzip').send(gzipSync(body,{level:1}))
+    }else res.type('json').send(body)
+    return
+   }
    if(browser&&data?.token&&data.user?.role==='customer'){
     res.cookie('cosmosShop',data.token,{...options,maxAge:34560000000})
     delete data.token
