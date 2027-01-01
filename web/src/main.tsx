@@ -1,3 +1,4 @@
+import {Offers} from './Offers'
 import {Access,GoogleLogin} from './Access'
 import campaign from '../../mobile/assets/campaign.jpg'
 import {Stock,Settings} from './Stock'
@@ -8,7 +9,7 @@ import {api,money,host,form,embedded} from './client'
 import './style.css'
 
 type User={_id:string,phone:string,name:string,role:string}
-type Order={payment?:string,utr?:string,_id:string,status:string,cash:string,total:number,driverName?:string,address?:{gps?:{lat:number,lng:number},name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
+type Order={discount?:number,bundles?:{name:string,qty:number}[],payment?:string,utr?:string,_id:string,status:string,cash:string,total:number,driverName?:string,address?:{gps?:{lat:number,lng:number},name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
 function Desk(){
  const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
@@ -64,12 +65,12 @@ function Desk(){
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
  const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
  return <>{!embedded&&<header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>}
- <main><nav>{(admin?['Orders','Deliveries','Cash','Inventory','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Deliveries','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{if(tab!==t||page!==0)setOrders([]);select(t);go(0);fail('')}}>{t}</button>)}</nav>
+ <main><nav>{(admin?['Orders','Deliveries','Cash','Inventory','Offers','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Deliveries','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{if(tab!==t||page!==0)setOrders([]);select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {!embedded&&admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
  {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}
  {error&&<p role="alert">{error}</p>}
  <div className="eyebrow">{admin?"Store management":"Delivery partner"}</div><h1>{tab==='Orders'?(admin?'Order desk':'My deliveries'):tab}</h1>
- {tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Access'?<Access/>:<>
+ {tab==='Offers'?<Offers/>:tab==='Inventory'?<Stock/>:tab==='Settings'?<Settings/>:tab==='Access'?<Access/>:<>
  {tab==='Deliveries'?<aside>{[['Preparing','Placed','Accepted'],['Ready for pickup','Packed'],['Assigned','Assigned'],['In transit','On the way','Arriving soon']].map(([label,...states])=><div key={label}>{label}<b>{orders.filter(o=>states.includes(o.status)).length}</b></div>)}<small>Current page</small></aside>:<aside><div>Orders on page<b>{orders.length}</b></div><div>Pending handover on page<b>{money(orders.reduce((s,o)=>s+(o.cash==='Collected'?o.total:0),0))}</b></div></aside>}
  {!orders.length&&<section className="empty"><img src={campaign} alt=""/><div><h2>{tab==='Cash'?'No pending collections':tab==='Deliveries'?'No active deliveries':'No orders here yet'}</h2><p>{tab==='Cash'?'Collected cash awaiting handover will appear here.':'New orders will appear here automatically.'}</p></div></section>}
  <div className="grid orders">{orders.map(o=>{
@@ -79,7 +80,7 @@ function Desk(){
  <h2>{a?.name||'Completed delivery'} · {money(o.total)}</h2>
  {a&&<><p>{a.street} · {a.pin}</p><p>{a.note}</p>{active&&<div className="row"><a href={'tel:'+a.phone}>Call {a.phone}</a>
  {!admin&&<a target="_blank" rel="noreferrer" href={'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(a.gps?a.gps.lat+','+a.gps.lng:a.street+', Davangere, Karnataka '+a.pin+', India')}>{a.gps?'Navigate to GPS pin':'Approximate address'} ↗</a>}</div>}</>}
- <hr/>{o.items.map((i,k)=><p key={k}>{i.qty} × {i.name} · {i.variant} <small>{i.sku}</small></p>)}<hr/>
+ <hr/>{o.bundles?.map((b,i)=><p key={'bundle'+i}><b>{b.qty} × {b.name} combo</b></p>)}{o.discount?<p>Combo savings · {money(o.discount)}</p>:null}{o.items.map((i,k)=><p key={k}>{i.qty} × {i.name} · {i.variant} <small>{i.sku}</small></p>)}<hr/>
  <p>{o.payment?'UPI · '+o.payment:'Cash · '+o.cash} {o.driverName&&' / '+o.driverName}</p>
  {admin&&o.utr&&<p>UTR <b>{o.utr}</b></p>}
  {admin&&o.payment==='Pending verification'&&<div>

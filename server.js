@@ -1,4 +1,5 @@
 import {gzipSync} from 'node:zlib'
+import {offerRoutes} from './offers.js'
 import {shopRoutes} from './shop-routes.js'
 import {resolvePhotos} from './retailer.js'
 import {customerRoutes} from './customer-google.js'
@@ -57,9 +58,9 @@ export function api(tx){
    const u=roles?await session(tx,token):null
    if(roles&&roles!=='*')check(roles===u.role||(roles==='store'&&['owner','admin'].includes(u.role)),'Forbidden',403)
    const execute=()=>fn(req.body||{},u,req.query,req.params.id,token)
-   const shared=method==='get'&&!roles&&['/api/products','/api/store','/api/categories'].includes(path)
+   const shared=method==='get'&&!roles&&['/api/products','/api/store','/api/categories','/api/offers'].includes(path)
    const data=shared&&req.originalUrl.length<=512?await cached(req.originalUrl,execute):await execute()
-   if(method!=='get')publicPages.clear()
+   if(method!=='get'&&path!=='/api/selection')publicPages.clear()
    if(shared){
     res.vary('Accept-Encoding').set('Cache-Control','no-store')
     const body=JSON.stringify(data)
@@ -77,6 +78,7 @@ export function api(tx){
    res.set('Cache-Control','no-store').json(data)
   }catch(e){next(e)}
  })
+ offerRoutes(route,tx)
  customerRoutes(route,tx)
  shopRoutes(app,route,tx)
  staffRoutes(route,tx,io)

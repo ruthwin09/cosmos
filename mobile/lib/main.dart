@@ -321,6 +321,61 @@ class _Shop extends State<Shop> {
       );
     },
   );
+  List<RowData> deals = [];
+  int offerVersion = 0;
+  Future<void> fetchOffers() async {
+    final seq = ++offerVersion;
+    try {
+      final rows = List<RowData>.from(await api.request('offers'));
+      if (mounted && seq == offerVersion) setState(() => deals = rows);
+    } catch (_) {
+      if (mounted && seq == offerVersion) setState(() => deals = []);
+    }
+  }
+
+  Widget offerRail() => LayoutBuilder(builder: (context, bounds) =>
+    SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [for (final deal in deals) Container(
+        width: bounds.maxWidth * (deals.length > 1 ? .93 : 1.0),
+        margin: const EdgeInsets.only(right:12,bottom:16),
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(22),
+          gradient: LinearGradient(colors: deal['theme']=='forest'
+            ? const [Color(0xff103e39),Color(0xff39776b)]
+            : deal['theme']=='plum' ? const [Color(0xff362149),Color(0xff805183)]
+            : const [Color(0xff56152f),Color(0xffa44960)])),
+        child: DefaultTextStyle(style:const TextStyle(color:Colors.white,height:1.35),child:Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children:[
+          Text("COMBO OFFER  ·  SAVE ${money(deal['regular']-deal['price'])}",style:const TextStyle(color:Color(0xffffdfbd),fontWeight:FontWeight.bold,fontSize:12)),
+          const SizedBox(height:8),
+          Text(deal['name'],style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold,fontFamily:'serif')),
+          if(deal['caption']!='') Text(deal['caption']),
+          const SizedBox(height:10),
+          Wrap(spacing:6,runSpacing:6,children:[for(final p in deal['products'])
+            ClipRRect(borderRadius:BorderRadius.circular(10),child:SizedBox.square(dimension:52,child:art(p,fit:BoxFit.contain,pixels:150)))]),
+          const SizedBox(height:10),
+          Text(deal['variant'],maxLines:2,overflow:TextOverflow.ellipsis),
+          const SizedBox(height:10),
+          Wrap(spacing:12,crossAxisAlignment:WrapCrossAlignment.center,children:[
+            Text(money(deal['price']),style:const TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+            Text(money(deal['regular']),style:const TextStyle(decoration:TextDecoration.lineThrough)),
+          ]),
+          FilledButton(style:FilledButton.styleFrom(backgroundColor:Colors.white,foregroundColor:rose),
+            onPressed:()=>showModalBottomSheet<void>(context:context,isScrollControlled:true,useSafeArea:true,builder:(ctx){
+              final n=(cart[deal['_id']]?['qty']??0) as int;
+              return SingleChildScrollView(padding:const EdgeInsets.all(22),child:Column(mainAxisSize:MainAxisSize.min,children:[
+                Text(deal['name'],style:Theme.of(ctx).textTheme.titleLarge),
+                for(final p in deal['products']) ListTile(contentPadding:EdgeInsets.zero,
+                  leading:SizedBox.square(dimension:44,child:art(p,fit:BoxFit.contain,pixels:140)),
+                  title:Text("${p['qty']} × ${p['name']}"),subtitle:Text(p['variant'])),
+                FilledButton(onPressed:n>=deal['stock']?null:(){quantity(deal,n+1);Navigator.pop(ctx);},
+                  child:Text(n>=deal['stock']?'Already in bag':"Add combo · ${money(deal['price'])}"))
+              ]));
+            }),child:const Text('View combo →'))
+        ])))
+      ])));
+
   Widget feature() {
     final picks = sections.where((s) => s['sub'] != null).toList();
     final edits = picks.isEmpty ? sections : picks;
@@ -501,6 +556,7 @@ class _Shop extends State<Shop> {
   Future<void> load([bool next = false]) async {
     if (!next && (sections.isEmpty || search.text.isEmpty && selected.isEmpty))
       unawaited(fetchSections());
+    if (!next && search.text.isEmpty && selected.isEmpty) unawaited(fetchOffers());
     final id = ++version;
     setState(() {
       loading = true;
@@ -992,7 +1048,7 @@ class _Shop extends State<Shop> {
                 ),
                 if (sections.isNotEmpty) sectionPicker(),
                 if (search.text.isEmpty && !savedOnly && selected.isEmpty)
-                  feature(),
+                  deals.isEmpty ? feature() : offerRail(),
                 Row(
                   children: [
                     Expanded(
@@ -1780,6 +1836,7 @@ class _Shop extends State<Shop> {
                     Text("COD · ${money(o['total'])} · ${o['cash']}"),
                   if (o['status'] == 'Delivered')
                     panel([RiderRoute(status: 'Delivered')], dark: true),
+                  if (o['discount'] != null) Text("Combo savings · ${money(o['discount'])}"),
                   for (final p in o['items']) orderProduct(p),
                   const Divider(),
                   OrderTimeline(o['history']),
@@ -2157,7 +2214,8 @@ class _Shop extends State<Shop> {
                 o['_id'],
                 style: const TextStyle(fontSize: 11, color: Colors.black54),
               ),
-              for (final p in o['items']) orderProduct(p),
+              if (o['discount'] != null) Text("Combo savings · ${money(o['discount'])}"),
+                  for (final p in o['items']) orderProduct(p),
               if (o['otp'] != null) ...[
                 title("Delivery code  ${o['otp']}"),
                 const Text('Share only when receiving your items.'),

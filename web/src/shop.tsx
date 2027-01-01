@@ -1,3 +1,4 @@
+import {Banner} from './Offers'
 import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {Search,ShoppingBag,Heart,UserRound,MapPin,Plus,Minus,X,ArrowRight,MessageCircle,Copy,Truck,ArrowLeft,Package,Trash2,Download,SlidersHorizontal} from 'lucide-react'
@@ -88,6 +89,8 @@ function Shop(){
   return ()=>{active=false;clearTimeout(timer)}
  },[query,cat,sort,page,sku,refresh])
  const idsKey=JSON.stringify(ids)
+ const [deals,setDeals]=useState<Product[]>([])
+ useEffect(()=>{api('offers').then(setDeals).catch(()=>setDeals([]))},[refresh])
  const listView=view==='saved'||view==='cart'||view==='checkout'
  useEffect(()=>{
   if(!listView)return
@@ -130,7 +133,8 @@ function Shop(){
   <div className="row share"><Share p={detail}/><button onClick={async()=>{try{await navigator.clipboard.writeText(link(detail));say('Link copied')}catch{window.prompt('Copy product link',link(detail))}}}><Copy/> Copy link</button></div>
   <button onClick={()=>open('area')}><MapPin/> Check delivery PIN codes</button>
  </div></section>}</>:<>
- {!query&&!cat&&<section className="hero"><div><small>THE COSMOS EDIT</small><h1>Beauty, <i>delivered.</i></h1>
+ {!query&&!cat&&deals.length>0&&<div className="dealRail">{deals.map(p=><Banner key={p._id} deal={p} buy={()=>add(p)}/>)}</div>}
+ {!query&&!cat&&!deals.length&&<section className="hero"><div><small>THE COSMOS EDIT</small><h1>Beauty, <i>delivered.</i></h1>
  <p>Fragrance, skincare and everyday favourites from your local store.</p><button onClick={()=>document.getElementById('collection')?.scrollIntoView({behavior:'smooth'})}>Shop the collection <ArrowRight/></button></div></section>}
  <div className="between collection" id="collection"><h2>{query?'Search results':cat||'Shop all beauty'}</h2>
  <label><SlidersHorizontal/><select aria-label="Sort by" value={sort} onChange={e=>{sortBy(e.target.value);go(0)}}><option value="">Featured</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select></label></div>

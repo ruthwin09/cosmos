@@ -55,7 +55,7 @@ export function Checkout({user,store,items,total,done,update}:{user:User,store:S
  </form>
 }
 
-type Order={payment?:string,qr?:string,utr?:string,_id:string,status:string,items:(Product&{qty:number})[],total:number,driverPhone?:string,driverName?:string,otp?:string,history:{at:number,status:string}[]}
+type Order={discount?:number,bundles?:{name:string,qty:number}[],payment?:string,qr?:string,utr?:string,_id:string,status:string,items:(Product&{qty:number})[],total:number,driverPhone?:string,driverName?:string,otp?:string,history:{at:number,status:string}[]}
 export function Orders(){
  const [orders,set]=useState<Order[]>(),[error,fail]=useState(''),[page,go]=useState(0),[revision,bump]=useState(0)
  useEffect(()=>{
@@ -79,7 +79,7 @@ export function Orders(){
  <p>Pay {money(o.total)} to SHILPA RUDRAPPA KOMPANNAVAR · kompannavar@nyes</p></>}
  <label>UPI reference (UTR)<input required inputMode="numeric" name="utr" pattern="[0-9]{12}" maxLength={12} placeholder="12 digits"/></label>
  <button className="primary">Submit for owner verification</button></form>}
- {o.items.map((i,n)=><p key={n}>{i.qty} × {clean(i.name)} · {clean(i.variant)}</p>)}
+ {o.bundles?.map((b,i)=><p key={'bundle'+i}><b>{b.qty} × {b.name} combo</b></p>)}{o.discount?<p>Combo savings · {money(o.discount)}</p>:null}{o.items.map((i,n)=><p key={n}>{i.qty} × {clean(i.name)} · {clean(i.variant)}</p>)}
  {['On the way','Arriving soon'].includes(o.status)&&<div className="road"><Bike/></div>}
  {o.history.map((h,i)=><div className="between" key={i}><span>{h.status}</span><small>{new Date(h.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',hour12:true})}</small></div>)}
  {o.otp&&<p>Delivery code <b>{o.otp}</b> · Share only when receiving your order.</p>}

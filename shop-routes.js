@@ -1,3 +1,4 @@
+import {comboId,offers} from './offers.js'
 import {readFile} from 'node:fs/promises'
 import {available,check} from './catalog.js'
 
@@ -15,10 +16,16 @@ export function shopRoutes(app,route,tx){
   return publicItem(p)
  })
  route('post','/api/selection',null,async({ids})=>{
-  check(Array.isArray(ids)&&ids.length<=200&&ids.every(valid),'Invalid product selection')
+  check(Array.isArray(ids)&&ids.length<=200&&ids.every(id=>valid(id)||comboId(id)),'Invalid product selection')
   return tx(async db=>{
    const items=[]
+   const deals=ids.some(comboId)?await offers(db):[]
    for(const id of new Set(ids)){
+    if(comboId(id)){
+     const p=deals.find(x=>x._id===id)
+     if(p)items.push(p)
+     continue
+    }
     const item=await db.get('items',id)
     if(item?.active)items.push(publicItem(item))
    }

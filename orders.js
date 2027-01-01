@@ -1,3 +1,4 @@
+import {comboId,offers} from './offers.js'
 import QRCode from 'qrcode'
 import {randomInt,randomUUID} from 'node:crypto'
 import {allocate,check,clean,number,movement,today} from './catalog.js'
@@ -31,10 +32,31 @@ export async function checkout(db,u,b){
  }
  check(/^\d{10}$/.test(address.phone)&&store.areas.includes(address.pin),'Check phone and delivery PIN')
  check(Array.isArray(b.items)&&b.items.length&&b.items.length<=60,'Invalid basket')
+ const deals=b.items.some(l=>comboId(l.sku))?await offers(db):[]
+ const expanded=new Map(),bundles=[]
+ let discount=0
+ const ids=new Set()
+ for(const line of b.items){
+  const sku=clean(line.sku),qty=number(line.qty,1,999)
+  check(!ids.has(sku),'Use one line per SKU')
+  ids.add(sku)
+  const add=(id,n,price)=>{
+   const old=expanded.get(id)
+   check(!old||old.price===price,'Price changed. Refresh your basket.',409)
+   expanded.set(id,{sku:id,qty:n+(old?.qty||0),price})
+  }
+  if(!comboId(sku)){add(sku,qty,line.price);continue}
+  const deal=deals.find(d=>d._id===sku)
+  check(deal&&deal.price===line.price&&deal.stock>=qty,'Combo changed or unavailable. Remove it and refresh.',409)
+  for(const p of deal.products)add(p.sku,p.qty*qty,p.price)
+  discount+=(deal.regular-deal.price)*qty
+  bundles.push({sku,name:deal.name,qty,price:deal.price})
+ }
+ check(expanded.size<=60,'Too many products')
  const seen=new Set()
  const items=[]
- let subtotal=0
- for(const line of b.items){
+ let subtotal=-discount
+ for(const line of expanded.values()){
   const p=await db.get('items',clean(line.sku))
   check(!seen.has(p?._id),'Use one line per SKU')
   seen.add(p?._id)
@@ -47,7 +69,7 @@ export async function checkout(db,u,b){
  check(subtotal>=store.minimum,'Below store minimum')
  check(b.fee===store.fee,'Delivery fee changed. Refresh checkout.',409)
  const now=Date.now(),id='COS-'+(9999999999999-now)+'-'+randomUUID().slice(0,8)
- const order={_id:id,owner:u._id,items,address,fee:store.fee,total:subtotal+store.fee,minutes:store.minutes,
+ const order={_id:id,owner:u._id,items,...(discount?{discount,bundles}:{}),address,fee:store.fee,total:subtotal+store.fee,minutes:store.minutes,
   status:'Placed',cash:'Pending',history:[{status:'Placed',at:now,actor:u._id}]}
  if(b.method==='UPI'){
   const uri='upi://pay?pa=kompannavar@nyes&pn=SHILPA%20RUDRAPPA%20KOMPANNAVAR&cu=INR&am='+(order.total/100).toFixed(2)+'&tn='+id
