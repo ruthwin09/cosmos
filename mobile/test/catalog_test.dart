@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class Fixture extends shop.StoreApi {
+  bool showOffer = false;
   @override
   Future<dynamic> request(
     String path, [
@@ -44,6 +45,12 @@ class Fixture extends shop.StoreApi {
           'otp': '123456',
         },
       ];
+    if (path == 'offers' && showOffer) return [
+      <String,dynamic>{'_id':'combo:test','name':'Lip duo','regular':69800,
+        'price':59900,'stock':1,'caption':'Two shades','variant':'Rosewood + Cherry',
+        'image':'','products':[for(final shade in ['Rosewood','Cherry'])
+          <String,dynamic>{'qty':1,'name':'Lip colour','variant':shade,'image':''}]}
+    ];
     if (path == 'categories')
       return [
         {'category': 'Lips', 'label': 'Lips'},
@@ -103,6 +110,19 @@ class RiderFixture extends Fixture {
 }
 
 void main() {
+  testWidgets('A customer can review and add a combo', (tester) async {
+    await tester.pumpWidget(MaterialApp(home:shop.Shop(source: Fixture()..showOffer=true)));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View combo →'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View combo →'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 × Lip colour'), findsNWidgets(2));
+    await tester.tap(find.textContaining('Add combo ·'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Go to bag'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('Server rider role opens assigned work instead of the shop', (
     tester,
   ) async {

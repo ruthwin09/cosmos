@@ -326,7 +326,10 @@ class _Shop extends State<Shop> {
   Future<void> fetchOffers() async {
     final seq = ++offerVersion;
     try {
-      final rows = List<RowData>.from(await api.request('offers'));
+      final rows = List<RowData>.from(await api.request('offers')).where((p) =>
+        p['regular'] is int && p['price'] is int && p['stock'] is int &&
+        p['stock'] > 0 && p['products'] is List && p['name'] is String &&
+        p['variant'] is String && p['caption'] is String).toList();
       if (mounted && seq == offerVersion) setState(() => deals = rows);
     } catch (_) {
       if (mounted && seq == offerVersion) setState(() => deals = []);
