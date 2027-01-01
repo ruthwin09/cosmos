@@ -1,0 +1,13 @@
+.deliveredToast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;background:#56152f;color:white;display:flex;align-items:center;gap:14px;box-sizing:border-box;padding:16px 22px;border-radius:20px;box-shadow:0 8px 32px #210c1f33;width:min(390px,92vw);font-size:14px;pointer-events:none}
+.deliveredToast.verified{background:#104d3a}.deliveredToast b{font-size:18px;color:white}.deliveredToast svg{flex:none}
+@media(prefers-reduced-motion:no-preference){
+.deliveredToast svg{animation:parcelPop .55s ease-out}
+.verifiedTick{stroke-dasharray:44;animation:drawTick .48s .3s both}
+@keyframes parcelPop{0%{transform:translateY(-14px) scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes drawTick{from{stroke-dashoffset:44}to{stroke-dashoffset:0}}
+}
+.receipt summary{cursor:pointer;display:flex;align-items:center;gap:12px;list-style:none;padding:6px 0}
+.receipt summary>span{min-width:0;flex:1}
+.receipt summary img{width:52px;height:58px;object-fit:contain;border-radius:8px}
+.receipt summary small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.receipt summary:after{content:'⌄'}.receipt[open] summary:after{content:'⌃'}

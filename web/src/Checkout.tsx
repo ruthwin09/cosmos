@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react'
+import {Delivered} from './Delivered'
+import {useEffect,useState,useRef} from 'react'
 import {Bike,LocateFixed,Phone} from 'lucide-react'
 import {api,money,clean,type User,type Product,type Store} from './shop-api'
 
@@ -57,16 +58,30 @@ export function Checkout({user,store,items,total,done,update}:{user:User,store:S
 
 type Order={discount?:number,bundles?:{name:string,qty:number}[],payment?:string,qr?:string,utr?:string,_id:string,status:string,items:(Product&{qty:number})[],total:number,driverPhone?:string,driverName?:string,otp?:string,history:{at:number,status:string}[]}
 export function Orders(){
+ const previous=useRef(new Map<string,string>())
+ const [confirmation,celebrate]=useState(0)
  const [orders,set]=useState<Order[]>(),[error,fail]=useState(''),[page,go]=useState(0),[revision,bump]=useState(0)
  useEffect(()=>{
   let active=true
-  const load=()=>api('orders?page='+page).then(rows=>{if(active){set(rows);fail('')}}).catch(e=>{if(active)fail(e.message)})
+  const load=()=>api('orders?page='+page).then(rows=>{if(active){
+    let received=false
+    for(const o of rows as Order[]){
+      const before=previous.current.get(o._id)
+      if(before&&before!=='Delivered'&&o.status==='Delivered')received=true
+      previous.current.set(o._id,o.status)
+    }
+    if(received)celebrate(n=>n+1)
+    set(rows);fail('')
+  }}).catch(e=>{if(active)fail(e.message)})
   void load()
   const timer=setInterval(()=>{if(!document.hidden)void load()},12000)
   return ()=>{active=false;clearInterval(timer)}
  },[page,revision])
- return <>{error&&<p role="alert">{error}</p>}{!orders?'Loading orders…':!orders.length?'No orders here yet.':orders.map(o=><article key={o._id} className="receipt">
- <small>{o._id}</small><h3>{o.status} · {money(o.total)}</h3>
+ return <>{confirmation>0&&<Delivered key={confirmation}/>}{error&&<p role="alert">{error}</p>}{!orders?'Loading orders…':!orders.length?'No orders here yet.':orders.map(o=><details key={o._id} className="receipt" open={!!(o.otp||o.qr||o.status==='Placed')}>
+ <summary>{o.items[0]?.image&&<img src={o.items[0].image} alt=""/>}
+ <span><b>{o.status}</b> · {new Date(o.history[o.history.length-1].at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})}
+ <small>{o.items[0]?.name} {o.items.length>1?' + '+(o.items.length-1)+' more':''}</small>{money(o.total)}</span></summary>
+ <small>{o._id}</small>
  {o.payment&&<p>UPI · {o.payment} {o.utr&&' · UTR '+o.utr}</p>}
  {o.qr&&<form onSubmit={async e=>{
   e.preventDefault()
@@ -85,5 +100,5 @@ export function Orders(){
  {o.otp&&<p>Delivery code <b>{o.otp}</b> · Share only when receiving your order.</p>}
  {o.driverPhone&&o.otp&&<a href={'tel:'+o.driverPhone}><Phone/> Call {o.driverName}</a>}
  {o.status==='Placed'&&<button onClick={async()=>{if(confirm('Cancel this order?'))try{await api('orders/'+o._id,{status:'Cancelled'});bump(x=>x+1)}catch(e){fail((e as Error).message)}}}>Cancel order</button>}
- </article>)}<div className="between">{page>0&&<button onClick={()=>go(page-1)}>Previous</button>}{orders?.length===50&&<button onClick={()=>go(page+1)}>Next</button>}</div></>
+ </details>)}<div className="between">{page>0&&<button onClick={()=>go(page-1)}>Previous</button>}{orders?.length===50&&<button onClick={()=>go(page+1)}>Next</button>}</div></>
 }

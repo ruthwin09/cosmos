@@ -1,3 +1,4 @@
+import {Delivered} from './Delivered'
 import {Offers} from './Offers'
 import {Access,GoogleLogin} from './Access'
 import campaign from '../../mobile/assets/campaign.jpg'
@@ -11,6 +12,7 @@ import './style.css'
 type User={_id:string,phone:string,name:string,role:string}
 type Order={discount?:number,bundles?:{name:string,qty:number}[],payment?:string,utr?:string,_id:string,status:string,cash:string,total:number,driverName?:string,address?:{gps?:{lat:number,lng:number},name:string,street:string,pin:string,note:string,phone:string},items:{sku:string,name:string,variant:string,qty:number}[]}
 function Desk(){
+ const [verified,confirmDelivery]=useState(0)
  const [user,setUser]=useState<User|null>(null),[error,fail]=useState(''),[busy,lock]=useState(false)
  const [orders,setOrders]=useState<Order[]>([]),[drivers,setDrivers]=useState<User[]>([])
  const [tab,select]=useState('Orders'),[page,go]=useState(0),[revision,bump]=useState(0)
@@ -63,8 +65,8 @@ function Desk(){
  <label>Mobile number<input required autoComplete="username" placeholder="10-digit number" name="phone" inputMode="tel" pattern="[0-9]{10}"/></label>
  <label>Password<input required type="password" name="password" autoComplete="current-password" placeholder="Your password"/></label>
  <button disabled={busy}>{busy?"Signing in…":"Sign in   →"}</button></form><p role="alert">{error}</p></section></main>
- const update=(o:Order,status:string,data={})=>run(async()=>{await api('orders/'+o._id,{status,...data})})
- return <>{!embedded&&<header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>}
+ const update=(o:Order,status:string,data={})=>run(async()=>{const result=await api('orders/'+o._id,{status,...data});if(status==='Delivered'&&result.status==='Delivered')confirmDelivery(n=>n+1)})
+ return <>{verified>0&&<Delivered key={verified} rider/>}{!embedded&&<header>{brand}<span className="identity">{user.name} · {user.role}</span><button className="light" onClick={()=>run(async()=>{try{await api('logout',{})}finally{sessionStorage.removeItem("token");location.reload()}})}>Sign out</button></header>}
  <main><nav>{(admin?['Orders','Deliveries','Cash','Inventory','Offers','Settings',...(user.role==='admin'?['Access']:[])]:['Orders','Deliveries','Cash']).map(t=><button key={t} className={tab===t?'':'light'} onClick={()=>{if(tab!==t||page!==0)setOrders([]);select(t);go(0);fail('')}}>{t}</button>)}</nav>
  {!embedded&&admin&&'Notification' in window&&Notification.permission==='default'&&<button className="light" onClick={()=>Notification.requestPermission().then(p=>fail(p==='granted'?'Order alerts enabled':'Enable notifications in browser settings'))}>Enable order alerts</button>}
  {incoming&&<aside>New order · {incoming}<button onClick={()=>{select('Orders');go(0);alertOrder('')}}>View orders</button></aside>}

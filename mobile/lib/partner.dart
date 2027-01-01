@@ -171,14 +171,13 @@ class _PartnerDeskState extends State<PartnerDesk> {
         if (failed) 'note': value,
       });
       if (!mounted) return;
+      if (complete) deliverySuccess(context,rider:true);
       await fetchOrders();
-      if (mounted)
+      if (mounted && !complete)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              complete
-                  ? 'Delivery complete'
-                  : failed
+              failed
                   ? 'Return recorded'
                   : 'Customer status updated',
             ),

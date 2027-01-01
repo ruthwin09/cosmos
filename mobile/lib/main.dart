@@ -26,6 +26,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 part 'partner.dart';
 part 'owner.dart';
+part 'delivered.dart';
 
 typedef RowData = Map<String, dynamic>;
 const rose = Color(0xff86243d);
@@ -137,7 +138,7 @@ class _Shop extends State<Shop> {
     }
     load();
     poll = Timer.periodic(const Duration(seconds: 12), (_) {
-      if ((tab == 2 || tab == 4) && user.isNotEmpty && !busy) track();
+      if ((tab == 2 || tab == 4 || pendingDelivery.isNotEmpty) && user['role']=='customer' && !busy) track();
     });
   }
 
@@ -1267,7 +1268,7 @@ class _Shop extends State<Shop> {
       street.text = a['street'];
       pin.text = a['pin'];
     }
-    if (tab == 2 || tab == 4) await track();
+    if (tab == 2 || tab == 4) {await track();} else if(widget.source==null){unawaited(track());}
   }
 
   Widget login() => AutofillGroup(
@@ -1759,18 +1760,26 @@ class _Shop extends State<Shop> {
   }
 
   int requestId = 0;
+  final pendingDelivery = <String>{};
   Future<void> track() async {
     final id = ++requestId;
     final token = api.token;
     try {
-      final rows = await api.request(
-        tab == 4 ? 'orders?delivery=active' : 'orders',
-      );
-      if (mounted && id == requestId && token == api.token)
-        setState(() {
-          orders = List<RowData>.from(rows);
-          issue = '';
-        });
+      final activeOnly = tab == 4;
+      var rows = List<RowData>.from(await api.request(activeOnly ? 'orders?delivery=active' : 'orders'));
+      if (!mounted || id != requestId || token != api.token) return;
+      if(activeOnly && pendingDelivery.any((key)=>!rows.any((o)=>o['_id']==key))){
+        final recent = List<RowData>.from(await api.request('orders'));
+        if (!mounted || id != requestId || token != api.token) return;
+        rows = [...rows, ...recent.where((o)=>pendingDelivery.contains(o['_id']) &&
+          ['Delivered','Rejected','Cancelled','Failed'].contains(o['status']))];
+      }
+      final delivered = rows.any((o)=>o['status']=='Delivered' && pendingDelivery.contains(o['_id']));
+      pendingDelivery
+        ..clear()
+        ..addAll(rows.where((o)=>['Placed','Accepted','Packed','Assigned','On the way','Arriving soon'].contains(o['status'])).map((o)=>o['_id'] as String));
+      setState(() {orders = rows; issue = '';});
+      if(delivered && user['role']=='customer') deliverySuccess(context, rider:false);
     } catch (e) {
       if (mounted) setState(() => issue = message(e));
     }
@@ -1823,22 +1832,38 @@ class _Shop extends State<Shop> {
       children: [
         title('Your orders'),
         if (orders.isEmpty) const Text('No recent orders.'),
-        for (final o in orders)
-          Card(
-            color: Colors.white,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(o['_id']),
-                  title(o['status']),
+        for(final o in orders) receipt(o),
+      ],
+    ),
+  );
+
+  Widget receipt(RowData o) {
+    final lines = List<RowData>.from(o['items']);
+    final events = o['history'] as List;
+    final date = events.isEmpty ? '' : dateLabel(events.last['at']);
+    final urgent = o['otp']!=null || o['qr']!=null || o['status']=='Placed';
+    return Card(color:Colors.white,
+            child: ExpansionTile(
+              key: PageStorageKey<String>(o['_id'].toString()+urgent.toString()),
+              initiallyExpanded: urgent,
+              shape: const Border(),
+              tilePadding: const EdgeInsets.symmetric(horizontal:12,vertical:6),
+              childrenPadding:const EdgeInsets.fromLTRB(16,0,16,14),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              leading:lines.isEmpty?null:ClipRRect(borderRadius:BorderRadius.circular(8),
+                child:SizedBox.square(dimension:48,child:art(lines.first,fit:BoxFit.contain,pixels:144))),
+              title: Text("${o['status']} · $date",style:TextStyle(fontSize:14,fontWeight:FontWeight.bold,color:o['status']=='Delivered'?const Color(0xff166749):ink)),
+              subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                if(lines.isNotEmpty) Text(lines.first['name'],maxLines:1,overflow:TextOverflow.ellipsis),
+                Text("${money(o['total'])}${lines.length>1?' · +${lines.length-1} more':''}",style:const TextStyle(fontWeight:FontWeight.w600)),
+              ]),
+              children: [
+                  SelectableText(o['_id']),
                   if (o["payment"] != null)
                     payment(o)
                   else
                     Text("COD · ${money(o['total'])} · ${o['cash']}"),
-                  if (o['status'] == 'Delivered')
-                    panel([RiderRoute(status: 'Delivered')], dark: true),
+
                   if (o['discount'] != null) Text("Combo savings · ${money(o['discount'])}"),
                   for (final p in o['items']) orderProduct(p),
                   const Divider(),
@@ -1857,13 +1882,10 @@ class _Shop extends State<Shop> {
                       });
                       await track();
                     }),
-                ],
-              ),
+              ],
             ),
-          ),
-      ],
-    ),
-  );
+          );
+  }
   void navigate(int i) {
     if (busy) return;
     setState(() {
@@ -2318,6 +2340,7 @@ class _Shop extends State<Shop> {
       alerts.stop();
       api.token = null;
       user = {};
+      pendingDelivery.clear();
       orders = [];
       cart.clear();
       key = '';

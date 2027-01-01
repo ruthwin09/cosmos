@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 class Fixture extends shop.StoreApi {
   bool showOffer = false;
+  bool delivered = false;
   @override
   Future<dynamic> request(
     String path, [
@@ -24,11 +25,12 @@ class Fixture extends shop.StoreApi {
           'saved': [],
         },
       };
-    if (path == 'orders?delivery=active')
+    if (path == 'orders?delivery=active' && delivered) return [];
+    if (path == 'orders?delivery=active' || path=='orders')
       return [
         <String, dynamic>{
           '_id': 'COS-100',
-          'status': 'On the way',
+          'status': delivered?'Delivered':'On the way',
           'total': 25000,
           'items': [
             <String, dynamic>{
@@ -42,7 +44,7 @@ class Fixture extends shop.StoreApi {
             {'status': 'Placed', 'at': 1000},
           ],
           'address': {'street': 'Market Road', 'pin': '577002'},
-          'otp': '123456',
+          if(!delivered) 'otp': '123456',
         },
       ];
     if (path == 'offers' && showOffer) return [
@@ -144,6 +146,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.status, 'On the way');
     expect(find.text('Verify delivery code'), findsOneWidget);
+    await tester.ensureVisible(find.text('Verify delivery code'));
+    await tester.tap(find.text('Verify delivery code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last,'123456');
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verify and finish'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery confirmed'),findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -175,7 +186,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(MaterialApp(home: shop.Shop(source: Fixture())));
+    final customer=Fixture();
+    await tester.pumpWidget(MaterialApp(home: shop.Shop(source: customer)));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
@@ -191,6 +203,18 @@ void main() {
     expect(find.text('My deliveries'), findsOneWidget);
     expect(find.textContaining('123456'), findsOneWidget);
     expect(find.text('On the way'), findsWidgets);
+    customer.delivered=true;
+    await tester.pump(const Duration(seconds:12));
+    await tester.pumpAndSettle();
+    expect(find.text('Order delivered!'),findsOneWidget);
+    expect(find.byType(RiderRoute),findsNothing);
+    await tester.pump(const Duration(seconds:4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View order history'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Delivered ·'),findsOneWidget);
+    expect(find.byType(RiderRoute),findsNothing);
+    expect(find.text('Order delivered!'),findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
